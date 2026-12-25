@@ -1,0 +1,44 @@
+[project]
+name = "sentinel"
+version = "0.1.0"
+description = "Local financial API security and verification lab"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+ "fastapi>=0.115,<1",
+ "pydantic>=2.10,<3",
+ "pydantic-settings>=2.7,<3",
+ "uvicorn>=0.34,<1",
+ "sqlalchemy>=2.0.36,<2.1",
+ "psycopg[binary]>=3.2,<4",
+]
+
+[dependency-groups]
+dev = [
+ "alembic>=1.14,<2",
+ "pytest>=8.3,<10",
+ "httpx>=0.28,<1",
+ "ruff>=0.11,<1",
+ "mypy>=1.15,<2",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra --strict-markers"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "S"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src/sentinel", "scripts"]
+plugins = ["pydantic.mypy"]
