@@ -17,6 +17,7 @@ services:
       retries: 15
   api:
     build: .
+    env_file: [.env.auth]
     environment:
       SENTINEL_DB_PASSWORD: ${SENTINEL_DB_PASSWORD:?Generate .env first}
     depends_on:

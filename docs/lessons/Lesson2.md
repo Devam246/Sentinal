@@ -12,7 +12,7 @@ Alice starts with 10,000 cents and Bob with 5,000. A fixture describes Alice pay
 
 The solution needs several layers. A transaction controls which changes become visible together. Constraints specify which final states are legal. Database permissions limit which statements the application can issue. Reconciliation checks durable facts independently. In a real service, a software upgrade, operator mistake or interrupted request can invalidate an assumption that was true during development. Database rules continue to apply across application versions using the same database.
 
-The current API still exposes only readiness. The monetary examples in this lesson come from SQL test fixtures. There is no transfer endpoint, session authentication or loan approval service yet.
+At M2 the API exposed only readiness. [Lesson 3](Lesson3.md) adds authentication, authorization and read-only account endpoints. The monetary examples in this lesson come from SQL test fixtures. No transfer or loan approval service exists yet.
 
 ## 3. Computer Science Fundamentals
 
@@ -55,7 +55,7 @@ flowchart LR
     T[Integration pytest] -->|Separate network| P[(Temporary PostgreSQL)]
 ```
 
-The database authenticates a connection using a PostgreSQL login. The future application will authenticate synthetic users separately. Alice never connects directly as sentinel_runtime. The admin value in users.role cannot grant PostgreSQL CREATE TABLE. Conversely, a database owner can change data independently of application authorization, which is why the API never receives that login.
+The database authenticates a connection using a PostgreSQL login. The M3 application authenticates synthetic users separately. Alice never connects directly as sentinel_runtime. The admin value in users.role cannot grant PostgreSQL CREATE TABLE. Conversely, a database owner can change data independently of application authorization, which is why the API never receives that login.
 
 The [complete ER diagram](../database.md) shows keys and cardinalities. Users have sessions. Accounts connect users to loans and journal effects. Movements connect source and destination, optionally referencing one loan. Intent records bind a user's command to one successful resource. Audit events describe actions and outcomes. Login windows are independent because an attempted username might be unknown.
 
@@ -162,7 +162,7 @@ The balance sum can revisit the same account more than once per transaction. Thi
 - **Tampering.** A direct balance update can pass a row range check yet fail at commit because the journal is missing. Conversely, a complete mathematically valid posting could still lack customer permission. Trusted application authorization remains essential.
 - **Information disclosure.** The verifier lacks password hash and raw intent key access. The API receives no administrator or migration environment values. Local files and Docker administration remain sensitive. Never print expanded Compose configuration.
 - **Replay and repudiation.** Unique scoped keys exclude duplicate reservations. Future services must compare canonical command terms and insert the correct success event atomically. A table and an append-only grant cannot prove the event was emitted.
-- **Resource exhaustion.** History scans increase write cost and login windows can grow. M3 must bound quota creation and define cleanup. Monitor transaction duration and query plans before increasing throughput.
+- **Resource exhaustion.** History scans increase write cost and login windows can grow. M3 caps attempts and removes windows older than a day on offline migration runs. Monitor transaction duration and query plans before increasing throughput.
 
 These boundaries support OWASP least privilege and data integrity objectives. There has been no certification or comprehensive security assessment. [OWASP Database Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Database_Security_Cheat_Sheet.html)
 

@@ -4,6 +4,9 @@ from collections.abc import Awaitable, Callable
 from uuid import uuid4
 
 from fastapi import Request, Response
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeout
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from sentinel.api.errors import error_response
 
@@ -14,6 +17,8 @@ async def correlate(
     request.state.request_id = str(uuid4())
     try:
         response = await call_next(request)
+    except (OperationalError, PoolTimeout):
+        response = error_response(request, 503)
     except Exception:
         response = error_response(request, 500)
 
@@ -33,3 +38,56 @@ async def correlate(
         ),
     )
     return response
+
+
+class InputBounds:
+    """Count actual ASGI bytes before JSON parsing, including chunked bodies."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        request = Request(scope, receive)
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > 8192:
+                await error_response(request, 413)(scope, receive, send)
+                return
+            body.extend(chunk)
+        path = scope["path"]
+        status = 0
+        if path == "/api/v1/auth/login" and request.method == "POST":
+            media = request.headers.getlist("content-type")
+            if len(media) != 1 or media[0].split(";")[0].strip().lower() != "application/json":
+                status = 415
+        elif body and (path == "/api/v1/auth/logout" or path.startswith("/api/v1/accounts/")):
+            status = 400
+        if path.startswith(("/api/v1/auth/", "/api/v1/accounts/")):
+            allowed = {"limit", "before_id"} if path.endswith("/transactions") else set()
+            for key, value in request.query_params.multi_items():
+                if (
+                    key not in allowed
+                    or len(request.query_params.getlist(key)) != 1
+                    or not value.isascii()
+                    or not value.isdigit()
+                    or len(value) > 19
+                ):
+                    status = 422
+                    break
+        if status:
+            await error_response(request, status)(scope, receive, send)
+            return
+
+        delivered = False
+
+        async def replay() -> Message:
+            nonlocal delivered
+            if delivered:
+                return await receive()
+            delivered = True
+            return {"type": "http.request", "body": bytes(body), "more_body": False}
+
+        await self.app(scope, replay, send)

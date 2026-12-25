@@ -29,6 +29,8 @@ def environment(monkeypatch):
     for field in ("DB_HOST", "DB_PORT", "DB_TIMEOUT_SECONDS", "POOL_SIZE", "LOG_LEVEL"):
         monkeypatch.delenv("SENTINEL_" + field, raising=False)
     monkeypatch.setenv("SENTINEL_DB_PASSWORD", secrets.token_hex(32))
+    monkeypatch.setenv("SENTINEL_JWT_KEY", secrets.token_hex(32))
+    monkeypatch.setenv("SENTINEL_LIMITER_KEY", secrets.token_hex(32))
 
 
 @pytest.mark.parametrize(
@@ -62,10 +64,20 @@ def test_secret_repr():
 @pytest.mark.anyio
 async def test_inventory_and_headers():
     app = create_app(probe=lambda: True)
-    (registered,) = app.routes
-    (route,) = registered.effective_route_contexts()
-    assert (route.path, route.methods) == ("/health", {"GET"})
-    assert list(app.openapi()["paths"]) == ["/health"]
+    expected = [
+        ("/health", "GET"),
+        ("/api/v1/auth/login", "POST"),
+        ("/api/v1/auth/logout", "POST"),
+        ("/api/v1/accounts/{account_id}", "GET"),
+        ("/api/v1/accounts/{account_id}/transactions", "GET"),
+    ]
+    assert [
+        (r.path, m)
+        for group in app.routes
+        for r in group.effective_route_contexts()
+        for m in r.methods
+    ] == expected
+    assert list(app.openapi()["paths"]) == [path for path, _ in expected]
     assert list(app.openapi()["paths"]["/health"]) == ["get"]
     async with api_client(app) as client:
         supplied = str(uuid4())

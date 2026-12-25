@@ -18,6 +18,7 @@ services:
       VERIFIER_PASSWORD: ${VERIFIER_PASSWORD:?}
   migrate:
     <<: *tools
+    env_file: [.env.customers]
     command: ["-m","sentinel.persistence.lab","upgrade"]
     environment:
       MIGRATOR_PASSWORD: ${MIGRATOR_PASSWORD:?}

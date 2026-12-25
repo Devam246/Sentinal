@@ -134,9 +134,18 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["bootstrap"]:
         provision()
     elif sys.argv[1:] == ["upgrade"]:
+        from sentinel.security.passwords import provision_passwords
+
         with database("migrator").begin() as connection:
             migrate(connection)
             seed(connection)
+            provision_passwords(
+                connection,
+                {name: os.environ["DEMO_" + name.upper()] for name in ("alice", "bob", "admin")},
+            )
+            connection.execute(
+                text("DELETE FROM login_windows WHERE window_start < now() - interval '1 day'")
+            )
         if reconcile(database("verifier")):
             raise SystemExit("Reconciliation failed")
         print("Migration, seed and reconciliation passed")

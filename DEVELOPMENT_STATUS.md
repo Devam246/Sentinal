@@ -1,13 +1,13 @@
 # Sentinel development status
 
-Milestones 1 and 2 complete locally on 2026-12-25. Milestone 3 has not started. Baseline [report](Sentinal_Report.md) and approved revisions in [AGENTS.md](AGENTS.md) apply. [Runbook](README.md) · [Lesson 1](docs/lessons/Lesson1.md)
+Milestones 1–3 complete locally. The M3 instruction explicitly includes the account reads originally planned for M4. No financial service has been started. Baseline [report](Sentinal_Report.md) and approved revisions in [AGENTS.md](AGENTS.md) apply. [Runbook](README.md) · [Lesson 1](docs/lessons/Lesson1.md)
 
 | Milestone | State | Exit evidence or remaining scope |
 |---|---|---|
 | 1 Engineering foundation | Complete locally | Factory, environment, isolated lab, readiness, tests, CI definition and reviewed lesson |
 | 2 PostgreSQL persistence | Complete locally | [Schema and ER diagram](docs/database.md), [Lesson 2](docs/lessons/Lesson2.md), revision 0001 and 43 passing PostgreSQL cases |
-| 3 Authentication | Pending | Sessions, JWT, Argon2id, quotas, body limits and audit |
-| 4 Account authorization | Pending | Ownership, eligibility, pagination and denials |
+| 3 Authentication, authorization and accounts | Complete locally | [Lesson 3](docs/lessons/Lesson3.md), five routes, 20 access cases and evidence below |
+| 4 Original account-read scope | Included in M3 | Ownership, frozen reads, pagination and denials verified in M3. No separate milestone started |
 | 5 Transfers | Pending | Money, intents, locks, uncertain outcomes and independent reconciliation |
 | 6 Loans and administration | Pending | Treasury, approvals, administrative audit and 11 routes |
 | 7 Security assurance | Pending | 44 policy cells, fault injection, concurrency, dependency assessment and release gates |
@@ -61,3 +61,20 @@ Branch feat/financial-schema. Follow [the runbook](README.md#initialize-persiste
 FR-01, DATA-02/03 and DOC-01/02 covered for M2. TXN-04, TXN-09, AUTH-02, AUDIT-01 and TXN-05/06 have persistence evidence only. The initial failed FK fixture also violated the 15-minute lifetime. Corrected the input and tested expiry separately. No SQLite substitution or demo downgrade.
 
 Known limits include database-owner override, history-dependent deferred balance checks, local plaintext secret files, disabled credential markers pending M3, no HTTP financial commands or concurrent workload validation, and no observed hosted CI. Approval policy, canonical request fingerprinting and success-audit coupling still require application code. No outstanding local M2 blocker.
+
+## M3 verification · Authentication, authorization and account reads
+
+Branch feat/auth-sessions. [Security reasoning, tests and limitations](docs/lessons/Lesson3.md) · [Live demo](README.md#identity-and-account-reads). No new schema revision was needed. M3 includes owner reads under the user's expanded scope.
+
+| Evidence | Local outcome |
+|---|---|
+| pytest -q -W error | 39 passed in 8.94 s. Includes M1 regressions, configuration, input bounds, Argon2id and token tests |
+| Compose isolated pgtest and integration | 55 passed in 8.84 s on real PostgreSQL 16. Includes 43 persistence regressions and 12 access cases. Four parameterized matrix cases exercise 20 cells within these totals |
+| Ruff, format, mypy, lock and package verification | Passed. 25 typed files and 43 compatible installed host packages |
+| API and database | Five registered routes. No public schema. Migrate ran twice. Three distinct Argon2id hashes confirmed. No privileged or demo-password variables in API |
+| Live loopback smoke | Login 200, owner account 200, owner history 200, other account 404, logout 204, post-logout read 401. One revoked session, four audit events, zero movements. Health 200 after initial startup retries |
+| Safe output | Generated secret values and JWT pattern absent from inspected API logs. Tests assert exact denial bodies, safe exception outputs and projected journal fields |
+| Quotas | Committed failed attempts, client/global limits, 5 of 10 concurrent identity attempts admitted in fixed-window test. 429 carries Retry-After |
+| Local hashing observation | 92.78 ms median across ten sequential Windows host verifications, 19 MiB, two iterations and parallelism one. No production sizing claim |
+
+AUTH-01, AUTH-02, AUTH-03, AUTH-04 and AUTHZ-01 covered for current surfaces. AUTHZ-02 20/20 currently applicable cells, 20/44 eventual coverage. AUTHZ-03 covers inactive users and frozen reads. DATA-01, AUDIT-01, AVAIL-01 and ERR-01 verified for selected identity paths only. DOC-01/02 reviewed. No skipped tests or local blockers. Hosted CI unverified. No money-moving endpoints or account mutations. Rate cleanup is offline, quota windows allow boundary bursts, and logout does not cancel requests already admitted.

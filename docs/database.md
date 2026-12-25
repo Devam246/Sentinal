@@ -89,14 +89,14 @@ The diagram abbreviates columns and cannot express exactly two entries or exclus
 | Table | Rules and access paths |
 |---|---|
 | users | Lowercase ASCII handle up to 64 characters, unique. Required customer/admin role, active flag, nonempty password field. Application roles are separate from PostgreSQL logins. |
-| sessions | User FK, issued_at < expires_at ≤ issued_at + 15 minutes, irreversible revocation at or after issuance. User and expiry index. Active user and live token checks await M3. |
+| sessions | User FK, issued_at < expires_at ≤ issued_at + 15 minutes, irreversible revocation at or after issuance. User and expiry index. M3 verifies active users and live database sessions. |
 | accounts | One owner at most per customer account and one account at most per owner. Treasury has no owner. Partial unique index permits at most one treasury. Active/frozen. USD opening and current balances between 0 and 1,000,000,000,000 cents inclusive. |
 | loans | 1–100,000,000 USD cents. Approval fields absent when pending, paired and time-ordered when approved. Approved rows terminal. Queue and owner indexes use requested_at plus UUID to break ties. |
 | movements | Two different accounts, same transaction limits as loans. Transfers follow source owner. Disbursement references a unique loan, its approver, exact borrower and amount, and a treasury source. Source and destination history indexes. |
 | journal_entries | Unique movement/account. Nonzero signed delta. Account and ID index supports descending keyset scans. Compound uniqueness already indexes the movement prefix. |
 | idempotency_records | Composite actor, operation and URL-safe 16–128 character key. Lowercase 64-hex digest. Reserve then complete inside one transaction. Completion requires 201 and a unique, actor-matched transfer or loan. Completed rows terminal. Future service computes and compares canonical hashes. |
 | audit_events | Typed actions, outcomes, optional target pair, reason allowlist and required actor on success. Request, actor and timestamp indexes. Polymorphic target has no FK. No arbitrary payload column. |
-| login_windows | Global/client/identity plus digest and window start. Count cannot be negative. Time index supports future cleanup. M3 owns quota and digest generation. |
+| login_windows | Global/client/identity plus digest and window start. Count cannot be negative. The offline upgrade removes windows older than a day. M3 enforces 5/20/100 per minute for identity/client/global scopes. |
 
 ## Enforcement
 
@@ -125,4 +125,4 @@ Stable UUID integer suffixes are decimal values passed to UUID(int=...). Timesta
 | admin | 3 | — | — |
 | Treasury | — | 13 | 100,000,000 |
 
-The exclamation mark stored in password_hash is a disabled marker. It cannot be used as a login credential. M3 must provision real synthetic Argon2id hashes before enabling credential verification.
+The exclamation mark stored in password_hash is a disabled marker. It cannot be used as a login credential. The M3 upgrade converts markers to Argon2id hashes in the seed transaction and checks existing hashes on subsequent runs. See [Lesson 3](lessons/Lesson3.md).

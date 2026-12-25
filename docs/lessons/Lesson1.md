@@ -1,7 +1,7 @@
 # Lesson 1 — What does a healthy backend actually prove?
 
 **Milestone 1 · Engineering foundation**  
-Read with [the setup guide](../../README.md) and [verification record](../../DEVELOPMENT_STATUS.md). The executable example is a single GET /health endpoint in a local FastAPI service. This lesson describes the M1 snapshot. [Lesson 2](Lesson2.md) adds persistent identities and the database schema without adding business endpoints.
+Read with [the setup guide](../../README.md) and [verification record](../../DEVELOPMENT_STATUS.md). The executable example is a single GET /health endpoint in a local FastAPI service. This lesson describes the M1 snapshot. [Lesson 2](Lesson2.md) adds persistent identities and the database schema without adding business endpoints. [Lesson 3](Lesson3.md) expands the route inventory to five and adds required JWT and limiter keys. The M1 examples below describe the earlier two-secret startup.
 
 ## 1. Learning Objectives
 

@@ -1,22 +1,24 @@
 # Sentinel
 
-Local security engineering lab. Milestone 2 adds PostgreSQL persistence while retaining only GET /health. Read [status](DEVELOPMENT_STATUS.md), [Lesson 1](docs/lessons/Lesson1.md), [Lesson 2](docs/lessons/Lesson2.md) and [engineering rules](AGENTS.md).
+Local security engineering lab. Milestone 3 adds authentication and owner-scoped account reads. Read [status](DEVELOPMENT_STATUS.md), [Lesson 1](docs/lessons/Lesson1.md), [Lesson 2](docs/lessons/Lesson2.md), [Lesson 3](docs/lessons/Lesson3.md) and [engineering rules](AGENTS.md).
 
 ## Run the local lab
 
-Use Docker Desktop in Linux container mode with Compose v2 or newer and a Python interpreter for credential generation. Run from this directory. On this workspace .env already exists. On a fresh clone run the first command once.
+Use Docker Desktop in Linux container mode with Compose v2 or newer and a Python interpreter for credential generation. Run from this directory. This workspace already has all four generated secret files. On a fresh clone run the first three commands once. Complete the persistence section before trying login.
 
 ```powershell
 python scripts/init_env.py
+python scripts/init_db_env.py
+python scripts/init_auth_env.py
 docker compose config --quiet
 docker compose up --build -d --wait
-curl.exe -i --retry 5 --retry-connrefused http://127.0.0.1:8000/health
+curl.exe -i --retry 5 --retry-all-errors http://127.0.0.1:8000/health
 docker compose ps
 ```
 
 Expect HTTP 200 and {"status":"ok"}. Compose waits for PostgreSQL startup. API process startup may take another moment. Use docker compose stop to stop the lab without dropping data. Use docker compose up -d --wait to restart.
 
-The generated file is plaintext. Limit it to your local account, keep it out of shared folders and avoid printing expanded Compose configuration. Container administrators can inspect environment values. Compose injects only the runtime password into the API. The database bootstrap runs on an empty volume once. Changing .env alone does not rotate an existing database password. Preserve the original file and volume together. No signing key is needed yet.
+Generated files are plaintext. Limit it to your local account, keep it out of shared folders and avoid printing expanded Compose configuration. Container administrators can inspect environment values. Compose injects the runtime database password and two independent keys from .env.auth into the API. Only offline provisioning and the local smoke client use the synthetic passwords from .env.customers. The database bootstrap runs on an empty volume once. Changing .env alone does not rotate an existing database password. Preserve the original file and volume together. The signing and limiter keys must each be 64 lowercase hexadecimal characters. Do not print or commit these files.
 
 ## Development checks
 
@@ -44,7 +46,7 @@ Expect Alembic head 0001. Host pytest discovery excludes integration directories
 
 ## Initialize persistence and run PostgreSQL tests
 
-Start the lab above first. Generate .env.db only once on a fresh clone using `python scripts/init_db_env.py`. This workspace already has both secret files. Keep them with their matching volume. Use the following PowerShell commands from the project root.
+Start the lab above first. Preserve the generated files with the volume. Use the following PowerShell commands from the project root.
 
 ```powershell
 $dc = @('--env-file','.env','--env-file','.env.db','-f','compose.yaml','-f','compose.db.yaml')
@@ -71,6 +73,20 @@ Expect a sanitized 503, then 200. Match the response header to the JSON log. A s
 
 ## Contract
 
-The application reads SENTINEL_DB_PASSWORD (required, 32–128 alphanumeric characters), SENTINEL_DB_HOST (db by default, or localhost or 127.0.0.1), SENTINEL_DB_PORT (5432), SENTINEL_POOL_SIZE (5, range 1–10), SENTINEL_DB_TIMEOUT_SECONDS (3, range 2–10) and SENTINEL_LOG_LEVEL (INFO, WARNING or ERROR). Compose sets only the password. The other values default inside the container. POSTGRES_PASSWORD belongs only to the database container.
+The application reads SENTINEL_DB_PASSWORD (required, 32–128 alphanumeric characters), SENTINEL_DB_HOST (db by default, or localhost or 127.0.0.1), SENTINEL_DB_PORT (5432), SENTINEL_POOL_SIZE (5, range 1–10), SENTINEL_DB_TIMEOUT_SECONDS (3, range 2–10) and SENTINEL_LOG_LEVEL (INFO, WARNING or ERROR). Compose also injects SENTINEL_JWT_KEY and SENTINEL_LIMITER_KEY. POSTGRES_PASSWORD belongs to database bootstrap and never enters the API.
 
-See [report §9](Sentinal_Report.md#9-rest-api-contracts) for the proposed final inventory. Current requests receive a server-generated X-Request-ID. Unknown routes return 404, unsupported methods 405, unavailable DB 503 and unexpected handler failures 500. No public schema, interactive docs, slash redirect or business endpoints.
+See [report §9](Sentinal_Report.md#9-rest-api-contracts) for the proposed final inventory. Current requests receive a server-generated X-Request-ID. Unknown routes return 404, unsupported methods 405, unavailable DB 503 and unexpected handler failures 500. No public schema, interactive docs, slash redirect or money-moving endpoints.
+
+## Identity and account reads
+
+Once migration and provisioning finish, use `uv run --locked python scripts/check_identity.py`. The script uses the local synthetic Alice credential in memory and prints only methods and status codes. It consumes one login attempt and leaves a revoked session and audit history. Expected sequence is 200, 200, 200, 404, 204, 401. Avoid running more than five times per minute.
+
+| Method and route | Contract |
+|---|---|
+| GET /health | Public readiness. It does not check provisioning. |
+| POST /api/v1/auth/login | JSON username and password only. Returns access_token, token_type, expires_in and account_id (null for admin). |
+| POST /api/v1/auth/logout | One Authorization bearer token, empty body. Revokes only that session and returns 204. |
+| GET /api/v1/accounts/{account_id} | Customer owner only. UUID, balance in cents, currency and active/frozen status. |
+| GET /api/v1/accounts/{account_id}/transactions | Same ownership check. Descending entries with limit 1–100 (default 25) and optional positive before_id. Use next_before_id until null. |
+
+Only use loopback and synthetic data. Send a single Authorization header with scheme Bearer on protected routes. Access lasts 900 seconds without refresh. Never put credentials or tokens in URLs, screenshots or command history. Missing or invalid authentication returns 401, wrong role 403, missing or unrelated account 404, invalid fields 422 and an exhausted quota 429 with Retry-After. Limit request bodies to 8192 bytes. Offline upgrades verify existing credentials without resetting them and remove login windows older than a day. No automatic credential rotation, rate-window scheduler or financial commands exist.
