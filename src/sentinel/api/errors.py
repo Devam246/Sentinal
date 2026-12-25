@@ -26,10 +26,12 @@ ERRORS = {
 }
 
 
-def error_response(request: Request, status: int) -> JSONResponse:
-    if status not in ERRORS:
+def error_response(
+    request: Request, status: int, *, detail: tuple[str, str] | None = None
+) -> JSONResponse:
+    if detail is None and status not in ERRORS:
         status = 500
-    code, message = ERRORS[status]
+    code, message = detail if detail is not None else ERRORS[status]
     return JSONResponse(
         {"error": {"code": code, "message": message, "request_id": request.state.request_id}},
         status_code=status,

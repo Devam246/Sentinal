@@ -12,7 +12,7 @@ Alice starts with 10,000 cents and Bob with 5,000. A fixture describes Alice pay
 
 The solution needs several layers. A transaction controls which changes become visible together. Constraints specify which final states are legal. Database permissions limit which statements the application can issue. Reconciliation checks durable facts independently. In a real service, a software upgrade, operator mistake or interrupted request can invalidate an assumption that was true during development. Database rules continue to apply across application versions using the same database.
 
-At M2 the API exposed only readiness. [Lesson 3](Lesson3.md) adds authentication, authorization and read-only account endpoints. The monetary examples in this lesson come from SQL test fixtures. No transfer or loan approval service exists yet.
+At M2 the API exposed only readiness. [Lesson 3](Lesson3.md) adds authentication, authorization and read-only account endpoints. The monetary examples in this lesson come from SQL test fixtures. [Lesson 4](Lesson4.md) adds transfers. Loan approvals remain future work.
 
 ## 3. Computer Science Fundamentals
 
@@ -154,14 +154,14 @@ A SQLAlchemy Session normally acquires a physical connection only when SQL is ne
 
 A deferred constraint trigger queues work for a later boundary. Consider a 25-cent posting. The movement insert can succeed before either entry exists. The two entries and balance changes follow. At constraint evaluation the movement, journal and balance must agree. SET CONSTRAINTS ALL IMMEDIATE forces pending deferred checks to run while the test still controls the transaction. If a check fails, the entire attempt must roll back. A successful execute or flush alone is insufficient evidence of commit. [PostgreSQL constraint timing](https://www.postgresql.org/docs/16/sql-set-constraints.html)
 
-The balance sum can revisit the same account more than once per transaction. This design deliberately favors direct verification in a small lab. It does not eliminate the need for ordered row locks and a conditional debit in M5. Those controls will coordinate decisions made from concurrently changing balances. No concurrency result is claimed here.
+The balance sum can revisit the same account more than once per transaction. This design deliberately favors direct verification in a small lab. It does not eliminate the need for ordered row locks and a conditional debit in M4. Those controls coordinate decisions made from concurrently changing balances. No concurrency result is claimed here.
 
 ## 8. Security Analysis
 
 - **Privilege escalation.** A connected application can only invoke its granted operations. The runtime cannot set the migration role, rewrite users.role or truncate history. A compromised owner is beyond that guarantee.
 - **Tampering.** A direct balance update can pass a row range check yet fail at commit because the journal is missing. Conversely, a complete mathematically valid posting could still lack customer permission. Trusted application authorization remains essential.
 - **Information disclosure.** The verifier lacks password hash and raw intent key access. The API receives no administrator or migration environment values. Local files and Docker administration remain sensitive. Never print expanded Compose configuration.
-- **Replay and repudiation.** Unique scoped keys exclude duplicate reservations. Future services must compare canonical command terms and insert the correct success event atomically. A table and an append-only grant cannot prove the event was emitted.
+- **Replay and repudiation.** Unique scoped keys exclude duplicate reservations. The M4 transfer service compares canonical command terms and inserts the correct success event atomically. A table and an append-only grant cannot prove the event was emitted.
 - **Resource exhaustion.** History scans increase write cost and login windows can grow. M3 caps attempts and removes windows older than a day on offline migration runs. Monitor transaction duration and query plans before increasing throughput.
 
 These boundaries support OWASP least privilege and data integrity objectives. There has been no certification or comprehensive security assessment. [OWASP Database Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Database_Security_Cheat_Sheet.html)
@@ -223,11 +223,11 @@ When debugging, first identify the database and current_user. Then distinguish a
 
 17. **A developer grants UPDATE on all accounts columns. What changes?** The runtime could alter opening amounts or ownership, undermining assumptions that support reconciliation. **Follow-up — How do you catch it?** Connect as the real runtime and assert a privilege failure on those columns, even for zero affected rows.
 
-18. **Two clients reserve one key simultaneously. What coordinates them?** The composite unique index arbitrates conflicting inserts. An uncommitted competitor can cause a wait. **Follow-up — What happens after a winner commits?** A future service must resolve the stored result and compare terms. No such retry service exists yet.
+18. **Two clients reserve one key simultaneously. What coordinates them?** The composite unique index arbitrates conflicting inserts. An uncommitted competitor can cause a wait. **Follow-up — What happens after a winner commits?** The M4 service reads the stored result in a new statement and compares canonical terms.
 
 19. **A busy account grows to a million entries. What would you measure?** Inspect posting latency, rows visited by the sum, index and heap reads, and transaction lock duration on synthetic data. **Follow-up — How might you scale?** Evaluate incremental checks with a tightly controlled writer while retaining independent full reconciliation.
 
-20. **The connection drops during commit. Can you report rollback?** The server may have committed before the acknowledgement was lost. A transport error alone cannot distinguish outcomes. **Follow-up — What is the recovery plan?** Resolve the original scoped intent using a fresh session, preserve that key for retries and report uncertainty if unresolved. This belongs to M5.
+20. **The connection drops during commit. Can you report rollback?** The server may have committed before the acknowledgement was lost. A transport error alone cannot distinguish outcomes. **Follow-up — What is the recovery plan?** Resolve the original scoped intent using a fresh session, preserve that key for retries and report uncertainty if unresolved. This is implemented for transfers in M4.
 
 ## 11. Hands-on Exercises
 

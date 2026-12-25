@@ -70,6 +70,7 @@ async def test_inventory_and_headers():
         ("/api/v1/auth/logout", "POST"),
         ("/api/v1/accounts/{account_id}", "GET"),
         ("/api/v1/accounts/{account_id}/transactions", "GET"),
+        ("/api/v1/transfers", "POST"),
     ]
     assert [
         (r.path, m)
@@ -101,7 +102,7 @@ async def test_inventory_and_headers():
         "/openapi.json",
         "/docs/oauth2-redirect",
         "/health/",
-        "/api/v1/transfers",
+        "/api/v1/loans",
     ],
 )
 @pytest.mark.anyio

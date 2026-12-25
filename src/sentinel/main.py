@@ -12,6 +12,8 @@ from sentinel.api.errors import handle_denial, handle_http
 from sentinel.api.health import health_router
 from sentinel.api.identity import identity_router
 from sentinel.api.middleware import InputBounds, correlate
+from sentinel.api.transfers import handle_transfer, transfer_router
+from sentinel.application.transfers import TransferError
 from sentinel.config import load_settings
 from sentinel.domain.access import Denial
 from sentinel.persistence.database import build_engine, check_database
@@ -59,14 +61,17 @@ def create_app(*, probe: Callable[[], bool] | None = None, engine: Engine | None
     app.add_middleware(InputBounds)
     app.middleware("http")(correlate)
     app.add_exception_handler(Denial, handle_denial)
+    app.add_exception_handler(TransferError, handle_transfer)
     app.add_exception_handler(HTTPException, handle_http)
     app.add_exception_handler(RequestValidationError, handle_http)
     app.include_router(health_router(probe))
+    signing_key = bytes.fromhex(settings.jwt_key.get_secret_value())
     app.include_router(
         identity_router(
             engine,
-            bytes.fromhex(settings.jwt_key.get_secret_value()),
+            signing_key,
             bytes.fromhex(settings.limiter_key.get_secret_value()),
         )
     )
+    app.include_router(transfer_router(engine, signing_key))
     return app

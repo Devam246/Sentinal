@@ -5,6 +5,15 @@ import pytest
 from sqlalchemy import inspect, text
 
 from sentinel.persistence.lab import database, migrate, provision, seed
+from sentinel.security.passwords import provision_passwords
+
+
+@pytest.fixture(scope="session")
+def credentials(engines):
+    passwords = {name: token_hex(24) for name in ("alice", "bob", "admin")}
+    with engines[0].begin() as conn:
+        provision_passwords(conn, passwords)
+    return passwords
 
 
 @pytest.fixture(scope="session")

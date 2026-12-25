@@ -1,14 +1,14 @@
 # Sentinel development status
 
-Milestones 1–3 complete locally. The M3 instruction explicitly includes the account reads originally planned for M4. No financial service has been started. Baseline [report](Sentinal_Report.md) and approved revisions in [AGENTS.md](AGENTS.md) apply. [Runbook](README.md) · [Lesson 1](docs/lessons/Lesson1.md)
+Milestones 1–4 complete locally. The user moved account reads into M3 and designated transfers as M4. Loans remain outside the implementation. Baseline [report](Sentinal_Report.md) and approved revisions in [AGENTS.md](AGENTS.md) apply. [Runbook](README.md) · [Lesson 1](docs/lessons/Lesson1.md)
 
 | Milestone | State | Exit evidence or remaining scope |
 |---|---|---|
 | 1 Engineering foundation | Complete locally | Factory, environment, isolated lab, readiness, tests, CI definition and reviewed lesson |
 | 2 PostgreSQL persistence | Complete locally | [Schema and ER diagram](docs/database.md), [Lesson 2](docs/lessons/Lesson2.md), revision 0001 and 43 passing PostgreSQL cases |
 | 3 Authentication, authorization and accounts | Complete locally | [Lesson 3](docs/lessons/Lesson3.md), five routes, 20 access cases and evidence below |
-| 4 Original account-read scope | Included in M3 | Ownership, frozen reads, pagination and denials verified in M3. No separate milestone started |
-| 5 Transfers | Pending | Money, intents, locks, uncertain outcomes and independent reconciliation |
+| 4 Concurrency-safe transfer engine | Complete locally | [Lesson 4](docs/lessons/Lesson4.md), atomic posting, recovery and 80 contention rounds |
+| 5 Transfers (original plan) | Superseded by M4 | No separate M5 work started. Later rows retain original roadmap numbering |
 | 6 Loans and administration | Pending | Treasury, approvals, administrative audit and 11 routes |
 | 7 Security assurance | Pending | 44 policy cells, fault injection, concurrency, dependency assessment and release gates |
 | 8 Release | Pending | Fresh clone, performance, evidence and final lesson review |
@@ -78,3 +78,29 @@ Branch feat/auth-sessions. [Security reasoning, tests and limitations](docs/less
 | Local hashing observation | 92.78 ms median across ten sequential Windows host verifications, 19 MiB, two iterations and parallelism one. No production sizing claim |
 
 AUTH-01, AUTH-02, AUTH-03, AUTH-04 and AUTHZ-01 covered for current surfaces. AUTHZ-02 20/20 currently applicable cells, 20/44 eventual coverage. AUTHZ-03 covers inactive users and frozen reads. DATA-01, AUDIT-01, AVAIL-01 and ERR-01 verified for selected identity paths only. DOC-01/02 reviewed. No skipped tests or local blockers. Hosted CI unverified. No money-moving endpoints or account mutations. Rate cleanup is offline, quota windows allow boundary bursts, and logout does not cancel requests already admitted.
+
+## M4 verification · Concurrency-safe customer transfers
+
+Local branch feat/atomic-transfers from b0018fd. Report §§6.4, 8 and 9.3, with the approved destination limit, uniform recipient concealment and uncertain-outcome policy. [Runbook](README.md#customer-transfers) · [Lesson 4](docs/lessons/Lesson4.md) · [Tests](tests/integration/test_transfers.py)
+
+| Check | Final local observation |
+|---|---|
+| Host pytest -q -W error | 64 passed in 8.58 s including 25 amount parser cases |
+| Disposable PostgreSQL 16 integration | 98 passed in 42.40 s including 43 transfer tests and 55 regression tests. No skips or errors |
+| Ruff, format, strict mypy, uv lock --check --offline, uv pip check, git diff --check | Passed. 28 typed files. Alembic revision 0001 unchanged |
+| Policy coverage | Six registered routes. Anonymous 401, admin 403, Alice and Bob 201 on eligible transfers. 24 applicable identity cells across all six routes |
+| Failure handling | Six database-trigger failures including deferred commit rejection, real lock timeout, injected deadlock and serialization SQLSTATEs, two simulated commit acknowledgement failures. Each verified from separate connections |
+| Demo smoke | Rebuilt API. Readiness 200 after startup retries, anonymous POST 401, persistent movements 0. Successful financial tests ran only on isolated pgtest |
+
+One loopback Uvicorn process, runtime pool 5 with zero overflow, Read Committed, one-second lock timeout and three-second statement timeout. Every race held one account in a separate PostgreSQL transaction until at least two runtime backends were observed waiting on locks. Each round reset only sentinel_test, then checked all balances, journal pairing, scoped results and attributable success audits on committed state.
+
+| Scenario | Rounds × clients | Required outcome observed per round |
+|---|---|---|
+| Full balance, distinct keys | 20 × 10 | 1 posted, 9 insufficient funds |
+| Identical intent | 20 × 10 | 1 posting, 9 replays, one movement ID |
+| Opposite directions | 20 × 10 | 10 distinct postings, starting balances restored |
+| Destination near maximum | 20 × 10 | 1 posting, 9 balance-limit conflicts |
+
+80 qualifying rounds, 800 requests and zero observed invariant violations. A separate two-request same-key/different-terms race produced one 201 and one 409. Request counts are included in pytest cases. These are correctness observations under controlled contention, not throughput benchmarks or a general proof of deadlock freedom.
+
+TXN-01–05 and TXN-07–10 covered for transfers only, plus the transfer-specific AUTHZ, AUDIT, ERR and rollback checks. TXN-06 and loan-specific requirements remain pending. DOC-01/02 reviewed. No new dependency, migration, public debug route or distributed coordinator. Hosted CI not observed. Crash durability, concurrent administrative identity changes and live network partition behavior remain unverified. No outstanding local M4 blocker.

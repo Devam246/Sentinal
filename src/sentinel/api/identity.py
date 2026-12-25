@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from datetime import datetime
 from typing import Literal
 from uuid import UUID
@@ -48,9 +49,7 @@ class Page(Strict):
     next_before_id: int | None
 
 
-def identity_router(engine: Engine, signing: bytes, limiter: bytes) -> APIRouter:
-    router = APIRouter(prefix="/api/v1")
-
+def principal_dependency(engine: Engine, signing: bytes) -> Callable[[Request], Principal]:
     def current(request: Request) -> Principal:
         values = request.headers.getlist("authorization")
         if len(values) != 1:
@@ -60,7 +59,12 @@ def identity_router(engine: Engine, signing: bytes, limiter: bytes) -> APIRouter
             raise Unauthenticated()
         return access.authenticate(engine, signing, token)
 
-    authenticated = Depends(current)
+    return current
+
+
+def identity_router(engine: Engine, signing: bytes, limiter: bytes) -> APIRouter:
+    router = APIRouter(prefix="/api/v1")
+    authenticated = Depends(principal_dependency(engine, signing))
 
     @router.post("/auth/login")
     def login(request: Request, credentials: Credentials) -> LoginResult:

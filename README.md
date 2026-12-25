@@ -1,6 +1,6 @@
 # Sentinel
 
-Local security engineering lab. Milestone 3 adds authentication and owner-scoped account reads. Read [status](DEVELOPMENT_STATUS.md), [Lesson 1](docs/lessons/Lesson1.md), [Lesson 2](docs/lessons/Lesson2.md), [Lesson 3](docs/lessons/Lesson3.md) and [engineering rules](AGENTS.md).
+Local security engineering lab. Milestone 4 adds atomic customer transfers. Read [status](DEVELOPMENT_STATUS.md), [Lesson 1](docs/lessons/Lesson1.md), [Lesson 2](docs/lessons/Lesson2.md), [Lesson 3](docs/lessons/Lesson3.md), [Lesson 4](docs/lessons/Lesson4.md) and [engineering rules](AGENTS.md).
 
 ## Run the local lab
 
@@ -75,7 +75,7 @@ Expect a sanitized 503, then 200. Match the response header to the JSON log. A s
 
 The application reads SENTINEL_DB_PASSWORD (required, 32–128 alphanumeric characters), SENTINEL_DB_HOST (db by default, or localhost or 127.0.0.1), SENTINEL_DB_PORT (5432), SENTINEL_POOL_SIZE (5, range 1–10), SENTINEL_DB_TIMEOUT_SECONDS (3, range 2–10) and SENTINEL_LOG_LEVEL (INFO, WARNING or ERROR). Compose also injects SENTINEL_JWT_KEY and SENTINEL_LIMITER_KEY. POSTGRES_PASSWORD belongs to database bootstrap and never enters the API.
 
-See [report §9](Sentinal_Report.md#9-rest-api-contracts) for the proposed final inventory. Current requests receive a server-generated X-Request-ID. Unknown routes return 404, unsupported methods 405, unavailable DB 503 and unexpected handler failures 500. No public schema, interactive docs, slash redirect or money-moving endpoints.
+See [report §9](Sentinal_Report.md#9-rest-api-contracts) for the proposed final inventory. Current requests receive a server-generated X-Request-ID. Unknown routes return 404, unsupported methods 405, unavailable DB 503 and unexpected handler failures 500. No public schema, interactive docs, slash redirect or loan endpoints.
 
 ## Identity and account reads
 
@@ -89,4 +89,25 @@ Once migration and provisioning finish, use `uv run --locked python scripts/chec
 | GET /api/v1/accounts/{account_id} | Customer owner only. UUID, balance in cents, currency and active/frozen status. |
 | GET /api/v1/accounts/{account_id}/transactions | Same ownership check. Descending entries with limit 1–100 (default 25) and optional positive before_id. Use next_before_id until null. |
 
-Only use loopback and synthetic data. Send a single Authorization header with scheme Bearer on protected routes. Access lasts 900 seconds without refresh. Never put credentials or tokens in URLs, screenshots or command history. Missing or invalid authentication returns 401, wrong role 403, missing or unrelated account 404, invalid fields 422 and an exhausted quota 429 with Retry-After. Limit request bodies to 8192 bytes. Offline upgrades verify existing credentials without resetting them and remove login windows older than a day. No automatic credential rotation, rate-window scheduler or financial commands exist.
+Only use loopback and synthetic data. Send a single Authorization header with scheme Bearer on protected routes. Access lasts 900 seconds without refresh. Never put credentials or tokens in URLs, screenshots or command history. Missing or invalid authentication returns 401, wrong role 403, missing or unrelated account 404, invalid fields 422 and an exhausted quota 429 with Retry-After. Limit request bodies to 8192 bytes. Offline upgrades verify existing credentials without resetting them and remove login windows older than a day. No automatic credential rotation, rate-window scheduler or loan commands exist.
+
+## Customer transfers
+
+POST `/api/v1/transfers` takes one authenticated customer bearer header, JSON content type and exactly one `Idempotency-Key` of 16–128 ASCII letters, digits, underscores or hyphens. Generate an independent random value such as secrets.token_hex(16) once per intended payment. Keep it with the original request until the outcome is resolved. Never send a source account or role.
+
+```json
+{
+  "recipient_account_id": "00000000-0000-0000-0000-00000000000c",
+  "amount": "10.00",
+  "currency": "USD"
+}
+```
+
+This example targets the seeded Bob account. A successful request changes persistent demo balances. Run the [disposable integration suite](#initialize-persistence-and-run-postgresql-tests) to exercise transfers without changing the demo. The suite starts Uvicorn inside the test container, issues real loopback HTTP requests and inspects PostgreSQL independently.
+
+- Accepted amounts are positive decimal strings up to 1,000,000.00 with at most two fractional digits and no redundant leading zeros. A JSON number is rejected.
+- A 201 receipt contains movement_id, amount_cents, currency and status posted. Same customer, key and canonical terms replay the original 201 with Idempotency-Replayed set to true. A different customer has an independent scope. Keys persist for the lab lifetime.
+- 400 covers malformed or missing intent headers, 401 invalid sessions, 403 non-customers, 404 unavailable recipients, 409 business conflicts and 422 invalid fields or self-transfers. A frozen sender gets 409. Unknown, treasury, inactive and frozen recipients share 404.
+- On a timeout, lost response or 503 OUTCOME_UNKNOWN, retry with the same key and terms. A new key authorizes a separate payment. A reported 409 INTENT_CONFLICT means the key is already bound to different terms. A confirmed rollback leaves no reservation.
+
+See [Lesson 4](docs/lessons/Lesson4.md) for lock ordering, error recovery, test evidence and limitations.

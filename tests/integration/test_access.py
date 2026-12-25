@@ -6,7 +6,6 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 
 from sentinel.main import create_app
-from sentinel.security.passwords import provision_passwords
 
 LOGIN = "/api/v1/auth/login"
 LOGOUT = "/api/v1/auth/logout"
@@ -17,14 +16,6 @@ HISTORY = ACCOUNT + "/transactions"
 @pytest.fixture
 def anyio_backend():
     return "asyncio"
-
-
-@pytest.fixture(scope="module")
-def credentials(engines):
-    passwords = {name: token_hex(24) for name in ("alice", "bob", "admin")}
-    with engines[0].begin() as conn:
-        provision_passwords(conn, passwords)
-    return passwords
 
 
 @pytest.fixture

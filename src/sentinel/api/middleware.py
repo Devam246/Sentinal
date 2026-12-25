@@ -59,13 +59,13 @@ class InputBounds:
             body.extend(chunk)
         path = scope["path"]
         status = 0
-        if path == "/api/v1/auth/login" and request.method == "POST":
+        if path in {"/api/v1/auth/login", "/api/v1/transfers"} and request.method == "POST":
             media = request.headers.getlist("content-type")
             if len(media) != 1 or media[0].split(";")[0].strip().lower() != "application/json":
                 status = 415
         elif body and (path == "/api/v1/auth/logout" or path.startswith("/api/v1/accounts/")):
             status = 400
-        if path.startswith(("/api/v1/auth/", "/api/v1/accounts/")):
+        if path == "/api/v1/transfers" or path.startswith(("/api/v1/auth/", "/api/v1/accounts/")):
             allowed = {"limit", "before_id"} if path.endswith("/transactions") else set()
             for key, value in request.query_params.multi_items():
                 if (

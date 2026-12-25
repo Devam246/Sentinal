@@ -2,7 +2,7 @@
 
 [Runbook](../../README.md#identity-and-account-reads) · [Persistence model](../database.md) · [Recorded evidence](../../DEVELOPMENT_STATUS.md)
 
-This milestone includes the owner reads previously assigned to M4. Sentinel now has five routes. Transfers and loan commands remain outside the implementation. The accounts are pre-provisioned synthetic records.
+This milestone includes the owner reads previously assigned to M4. At M3 Sentinel had five routes. [Lesson 4](Lesson4.md) adds the transfer command and shares principal_dependency between routers. Loans remain outside the implementation. The accounts are pre-provisioned synthetic records.
 
 ## 1. Learning Objectives
 
@@ -141,9 +141,9 @@ identity_router closes over the engine and keys. Its current dependency requires
 
 ### Login and admission
 
-In `security/quota.py`, window_time obtains the PostgreSQL clock. consume always attempts global, client and normalized identity buckets in that order. Each successful increment has a bounded value. The conflict update includes
+In `security/quota.py`, window_time obtains the PostgreSQL clock. consume always attempts global, client and normalized identity buckets in that order. Each successful increment has a bounded value. The conflict update includes these argument fragments
 
-```python
+```text
 set_={"count": windows.c.count + 1},
 where=windows.c.count < limit,
 ```
@@ -166,9 +166,9 @@ In `application/access.py`, login normalizes the username, consumes quota, reads
 
 `security/tokens.py` issue constructs exactly six claims. verify checks token size, ASCII, the pinned algorithm, issuer, strict audience, mandatory claims, exact integer types, 900-second lifetime and UUID fields. It catches PyJWT's InvalidTokenError. Unexpected errors propagate. Extra claims, including role, fail the closed claim contract.
 
-`domain/access.py` defines a frozen Principal and distinct denial categories. require_customer checks the trusted role. `application/access.py` authenticate verifies the token and then joins sessions to users. These are essential predicates in the query.
+`domain/access.py` defines a frozen Principal and distinct denial categories. require_customer checks the trusted role. `application/access.py` authenticate verifies the token and then joins sessions to users. These are argument fragments from the eligibility query.
 
-```python
+```text
 users.c.id == actor,
 users.c.active,
 sessions.c.id == sid,

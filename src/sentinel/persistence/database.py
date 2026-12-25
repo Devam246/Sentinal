@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session, sessionmaker
 def build_engine(url: URL, timeout: int, pool_size: int) -> Engine:
     return create_engine(
         url,
+        isolation_level="READ COMMITTED",
         pool_size=pool_size,
         max_overflow=0,
         pool_timeout=timeout,
