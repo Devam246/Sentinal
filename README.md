@@ -1,6 +1,6 @@
 # Sentinel
 
-Local security engineering lab. Milestone 1 exposes only GET /health. Read [status](DEVELOPMENT_STATUS.md), [Lesson 1](docs/lessons/Lesson1.md) and [engineering rules](AGENTS.md).
+Local security engineering lab. Milestone 2 adds PostgreSQL persistence while retaining only GET /health. Read [status](DEVELOPMENT_STATUS.md), [Lesson 1](docs/lessons/Lesson1.md), [Lesson 2](docs/lessons/Lesson2.md) and [engineering rules](AGENTS.md).
 
 ## Run the local lab
 
@@ -40,7 +40,21 @@ uv run --locked pytest -q
 uv run --locked alembic heads
 ```
 
-No migration heads are expected yet. The migration environment requires a caller-supplied SQLAlchemy connection. Milestone 2 will supply the dedicated runner and schema. Host tests set their own environment and never require the Compose password. The container runs from src via PYTHONPATH. There is no globally installed application package.
+Expect Alembic head 0001. Host pytest discovery excludes integration directories. Run the separate PostgreSQL suite below as well. The container runs from src via PYTHONPATH.
+
+## Initialize persistence and run PostgreSQL tests
+
+Start the lab above first. Generate .env.db only once on a fresh clone using `python scripts/init_db_env.py`. This workspace already has both secret files. Keep them with their matching volume. Use the following PowerShell commands from the project root.
+
+```powershell
+$dc = @('--env-file','.env','--env-file','.env.db','-f','compose.yaml','-f','compose.db.yaml')
+docker compose @dc --profile persistence build migrate
+docker compose @dc --profile persistence run --rm --no-deps bootstrap
+docker compose @dc --profile persistence run --rm --no-deps migrate
+docker compose @dc --profile integration up --build --force-recreate --abort-on-container-exit --exit-code-from integration --attach integration integration pgtest
+```
+
+Stop on any failed command. Bootstrap creates missing roles without changing existing passwords. Migrate upgrades, seeds and reconciles the persistent demo. The final command recreates only the isolated test services, uses tmpfs and exits with pytest's result. No host database port or SQLite fallback. See [database architecture and ER diagram](docs/database.md).
 
 ## Live recovery check
 

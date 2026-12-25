@@ -1,5 +1,8 @@
+from contextlib import AbstractContextManager
+
 from sqlalchemy import URL, Engine, create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session, sessionmaker
 
 
 def build_engine(url: URL, timeout: int, pool_size: int) -> Engine:
@@ -23,3 +26,8 @@ def check_database(engine: Engine) -> bool:
             return result == 1
     except SQLAlchemyError:
         return False
+
+
+def unit_of_work(engine: Engine) -> AbstractContextManager[Session]:
+    """One new session and transaction per attempt. Exit commits or rolls back and closes."""
+    return sessionmaker(engine, autobegin=False, expire_on_commit=False).begin()

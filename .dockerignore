@@ -3,5 +3,10 @@
 !uv.lock
 !src/
 !src/**
+!migrations/
+!migrations/**
+!alembic.ini
+!tests/
+!tests/**
 **/__pycache__/
 **/*.pyc
