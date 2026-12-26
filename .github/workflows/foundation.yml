@@ -1,22 +1,56 @@
-name: Foundation
+name: Sentinel verification
 on: [push, pull_request]
 permissions:
   contents: read
 jobs:
   checks:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      UV_LOCKED: "1"
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@b75a909f75acd358c2196fb9a5f1299a9a8868a4
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.14.0"
           enable-cache: false
-      - run: uv sync --locked
-      - run: uv run --locked ruff check .
-      - run: uv run --locked ruff format --check .
-      - run: uv run --locked mypy
-      - run: uv run --locked alembic heads
-      - run: uv run --locked pytest -q
+      - name: Locked environment and code quality
+        run: |
+          uv sync --locked
+          uv pip check
+          uv run --locked ruff format --check .
+          uv run --locked ruff check .
+          uv run --locked mypy
+          uv run --locked alembic heads
+      - name: Check locked runtime advisories
+        run: uv audit --locked --no-dev
+      - name: Host regression and sensitivity
+        run: |
+          mkdir reports
+          uv run --locked pytest -q -W error --tb=no --show-capture=no --junitxml=reports/host.xml
+      - name: Migrations, authorization and bounded races on temporary PostgreSQL
+        run: |
+          uv run --locked python scripts/init_env.py
+          uv run --locked python scripts/init_db_env.py
+          uv run --locked python scripts/init_auth_env.py
+          dc=(docker compose --env-file .env --env-file .env.db -f compose.yaml -f compose.db.yaml --profile integration)
+          "${dc[@]}" config --quiet
+          "${dc[@]}" up --build --force-recreate --abort-on-container-exit --exit-code-from integration --attach integration integration pgtest > reports/local.log 2>&1 || {
+            echo "::error::PostgreSQL verification failed. Reproduce locally using CONTRIBUTING.md."
+            exit 1
+          }
+          "${dc[@]}" cp integration:/tmp/integration.xml reports/integration.xml
+      - name: Validate required test inventory and prepare sanitized evidence
+        run: |
+          uv run --locked python scripts/evidence.py
+          cat reports/security.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sentinel-verification
+          path: |
+            reports/security.json
+            reports/security.md
+          if-no-files-found: error
+          retention-days: 7

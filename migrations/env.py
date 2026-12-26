@@ -1,4 +1,4 @@
-"""Accept only an explicit migration connection from the future lab runner."""
+"""Accept only an explicitly supplied migration connection."""
 
 from alembic import context
 from sqlalchemy import Connection

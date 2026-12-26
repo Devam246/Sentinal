@@ -1,7 +1,7 @@
 # Lesson 1 — What does a healthy backend actually prove?
 
 **Milestone 1 · Engineering foundation**  
-Read with [the setup guide](../../README.md) and [verification record](../../DEVELOPMENT_STATUS.md). The executable example is a single GET /health endpoint in a local FastAPI service. No identity, customer table or payment workflow exists yet.
+Read with [the setup guide](../../README.md) and [verification record](../../DEVELOPMENT_STATUS.md). The executable example is a single GET /health endpoint in a local FastAPI service. This lesson describes the M1 snapshot. [Lesson 2](Lesson2.md) adds persistent identities and the database schema without adding business endpoints. [Lesson 3](Lesson3.md) expands the route inventory to five and adds required JWT and limiter keys. The M1 examples below describe the earlier two-secret startup.
 
 ## 1. Learning Objectives
 
@@ -103,7 +103,7 @@ Scalability is bounded by threads and pooled connections. Reliability comes from
 | One readiness endpoint | Tests the dependency the future API needs. Each request consumes database capacity. | Production orchestrators may require a separate cheap liveness check and probe rate controls. |
 | One non-owner runtime login | Limits schema capabilities. Bootstrap credentials still exist in the DB environment. | Managed secrets, rotation and separate migration identities suit longer-lived deployments. |
 | Restricted logs | Four fields are easy to audit. Several root causes produce the same status. | Add reviewed internal categories when operational diagnosis demands them. |
-| Alembic scaffold only | Establishes revision discovery without inventing business tables. No operational upgrade runner exists yet. | M2 will supply migrations and an explicitly privileged connection. |
+| Alembic scaffold only | Establishes revision discovery without inventing business tables. M1 had no upgrade runner. | M2 now supplies revision 0001 and a migration connection. |
 
 ## 6. Codebase Walkthrough
 
@@ -113,8 +113,8 @@ Scalability is bounded by threads and pooled connections. Reliability comes from
 - `scripts/init_env.py` reads no credentials. It creates a root .env exclusively and writes two independently generated 32-byte random values as hex. Exclusive creation rejects a second invocation. POSIX creation mode requests owner-only access. Windows permissions depend on the directory ACL. `.env.example` documents variable names without usable values.
 - `compose.yaml` passes POSTGRES_PASSWORD only to db. Both services receive SENTINEL_DB_PASSWORD because PostgreSQL must provision the login and the API must use it. `docker/init.sql` obtains the value through psql and quotes it as a literal. It creates sentinel_runtime, revokes public database privileges on sentinel and grants CONNECT to the runtime role. The image processes this script when initializing an empty data directory.
 - `Dockerfile` builds a locked virtual environment, copies src, sets the import path, switches to UID 10001 and launches Uvicorn with a factory reference. `.dockerignore` keeps unrelated files out of the build context. The Compose API filesystem is read-only and Linux capabilities are dropped.
-- `alembic.ini` locates migrations. `migrations/env.py` accepts an explicitly supplied Connection, configures Alembic and runs migrations in its transaction context. Without that supplied object it refuses to run. `migrations/script.py.mako` is the Alembic revision template. There are no revisions yet.
-- `.github/workflows/foundation.yml` defines read-only checkout, locked installation, lint, format, types, revision discovery and tests. A local pass does not establish that a hosted runner has succeeded.
+- `alembic.ini` locates migrations. `migrations/env.py` accepts an explicitly supplied Connection, configures Alembic and runs migrations in its transaction context. Without that supplied object it refuses to run. `migrations/script.py.mako` is the Alembic revision template. M2 added revision 0001.
+- `.github/workflows/foundation.yml` defines read-only checkout, locked installation, lint, format, types, revision discovery and tests. [Lesson 9](Lesson9.md) adds runtime advisory and sanitized evidence gates. A local pass does not establish that a hosted runner has succeeded.
 
 ### Application code
 
@@ -234,7 +234,7 @@ The live Compose run supplied that missing evidence. GET /health returned 200. S
 
 14. **Why test the actual router and offline schema separately?** A route may exist while excluded from documentation. Checking registered behavior catches a hidden endpoint that a schema-only comparison can miss. **Follow-up — What must change on framework upgrade?** Revalidate how included routers expose effective routes and test duplicate and hidden routes.
 
-15. **Why does the API lack the administrator password?** A future application defect should have limited authority. Separating credentials constrains what a compromised runtime can request. **Follow-up — Who will run migrations?** A future dedicated migration identity supplied separately to Alembic. It has not been provisioned yet.
+15. **Why does the API lack the administrator password?** A future application defect should have limited authority. Separating credentials constrains what a compromised runtime can request. **Follow-up — Who will run migrations?** M2 now supplies sentinel_migrator to Alembic through the offline runner.
 
 ### Scenario and system design questions
 

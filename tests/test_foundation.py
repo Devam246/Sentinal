@@ -8,6 +8,7 @@ from httpx import ASGITransport, AsyncClient
 
 from sentinel.config import load_settings
 from sentinel.main import create_app
+from tests.contract import POLICY
 
 
 @pytest.fixture
@@ -29,6 +30,8 @@ def environment(monkeypatch):
     for field in ("DB_HOST", "DB_PORT", "DB_TIMEOUT_SECONDS", "POOL_SIZE", "LOG_LEVEL"):
         monkeypatch.delenv("SENTINEL_" + field, raising=False)
     monkeypatch.setenv("SENTINEL_DB_PASSWORD", secrets.token_hex(32))
+    monkeypatch.setenv("SENTINEL_JWT_KEY", secrets.token_hex(32))
+    monkeypatch.setenv("SENTINEL_LIMITER_KEY", secrets.token_hex(32))
 
 
 @pytest.mark.parametrize(
@@ -62,10 +65,15 @@ def test_secret_repr():
 @pytest.mark.anyio
 async def test_inventory_and_headers():
     app = create_app(probe=lambda: True)
-    (registered,) = app.routes
-    (route,) = registered.effective_route_contexts()
-    assert (route.path, route.methods) == ("/health", {"GET"})
-    assert list(app.openapi()["paths"]) == ["/health"]
+    expected = [(path, method) for method, path in POLICY]
+    assert len(expected) == 11
+    assert [
+        (r.path, m)
+        for group in app.routes
+        for r in group.effective_route_contexts()
+        for m in r.methods
+    ] == expected
+    assert list(app.openapi()["paths"]) == [path for path, _ in expected]
     assert list(app.openapi()["paths"]["/health"]) == ["get"]
     async with api_client(app) as client:
         supplied = str(uuid4())
@@ -89,7 +97,29 @@ async def test_inventory_and_headers():
         "/openapi.json",
         "/docs/oauth2-redirect",
         "/health/",
-        "/api/v1/transfers",
+        "/api/v1/loans/123/repay",
+        "/graphql",
+        "/merchant/login",
+        "/api/v1/merchants/list",
+        "/api/v1/payments/send",
+        "/api/virtual-cards/list",
+        "/api/bill-categories",
+        "/api/billers/list",
+        "/api/bill-payments/send",
+        "/dashboard",
+        "/update_bio",
+        "/upload_profile_picture",
+        "/forgot-password",
+        "/reset-password",
+        "/api/v1/auth/reset-password",
+        "/debug",
+        "/.env",
+        "/metadata",
+        "/api/login",
+        "/api/check_balance",
+        "/api/transfer",
+        "/api/ai/chat",
+        "/api/v1/auth/register",
     ],
 )
 @pytest.mark.anyio

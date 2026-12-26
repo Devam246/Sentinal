@@ -1,0 +1,64 @@
+{
+  "passed": true,
+  "counts": {
+    "host": {
+      "required": 93,
+      "passed": 93,
+      "failed": 0,
+      "skipped": 0,
+      "errors": 0
+    },
+    "integration": {
+      "required": 163,
+      "passed": 163,
+      "failed": 0,
+      "skipped": 0,
+      "errors": 0
+    },
+    "policy": {
+      "required": 44,
+      "passed": 44,
+      "failed": 0,
+      "skipped": 0,
+      "errors": 0
+    },
+    "sensitivity": {
+      "required": 3,
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0,
+      "errors": 0
+    },
+    "inventory": {
+      "required": 1,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "errors": 0
+    },
+    "excluded": {
+      "required": 29,
+      "passed": 29,
+      "failed": 0,
+      "skipped": 0,
+      "errors": 0
+    },
+    "races": {
+      "required": 6,
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0,
+      "errors": 0
+    }
+  },
+  "trace": {
+    "AUTH-01/02": "test_tokens, test_access (binding, revocation and active user)",
+    "AUTHZ-01/02, NFR-01": "test_inventory_and_headers, test_unregistered, test_matrix in test_matrix.py",
+    "TXN-01": "test_money, test_inputs, test_wire_contract",
+    "TXN-02/03/04, NFR-02": "test_concurrent_transfers, test_competing, test_offsetting_wrong_amount",
+    "TXN-05/06": "test_success_and_replay, test_lifecycle, test_competing_distinct_loans",
+    "AUDIT-01, ERR-01, NFR-04/08": "test_audit_rollback, test_internal_errors, test_redacted_exception_and_log",
+    "NFR-07": "test_bounds_and_validation, test_lock_timeout, test_concurrent_quota",
+    "TEST-01/02, NFR-05": "test_matrix, test_sensitivity, JUnit gate"
+  }
+}
