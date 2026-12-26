@@ -1,9 +1,16 @@
 import os
+import socket
+import time
 from secrets import token_hex
+from threading import Thread
 
+import httpx
 import pytest
+import uvicorn
 from sqlalchemy import inspect, text
 
+from sentinel.main import create_app
+from sentinel.persistence.database import build_engine
 from sentinel.persistence.lab import database, migrate, provision, seed
 from sentinel.security.passwords import provision_passwords
 
@@ -45,3 +52,48 @@ def engines():
 def db(engines):
     with engines[1].connect() as conn:
         yield conn
+
+
+@pytest.fixture(scope="module")
+def server(engines, credentials):
+    owner, base, _ = engines
+    with owner.begin() as conn:
+        assert conn.scalar(text("select current_database()")) == "sentinel_test"
+        conn.execute(text("delete from login_windows"))
+    runtime = build_engine(base.url, 3, 5)
+    with runtime.connect() as conn:
+        assert conn.scalar(text("SHOW transaction_isolation")) == "read committed"
+    with pytest.MonkeyPatch.context() as env, socket.socket() as sock:
+        env.setenv("SENTINEL_JWT_KEY", token_hex(32))
+        env.setenv("SENTINEL_LIMITER_KEY", token_hex(32))
+        sock.bind(("127.0.0.1", 0))
+        config = uvicorn.Config(
+            create_app(engine=runtime),
+            access_log=False,
+            log_level="error",
+            ws="none",
+            proxy_headers=False,
+        )
+        service = uvicorn.Server(config)
+        thread = Thread(target=service.run, kwargs={"sockets": [sock]}, daemon=True)
+        thread.start()
+        try:
+            deadline = time.monotonic() + 10
+            while not service.started:
+                assert time.monotonic() < deadline and thread.is_alive()
+                time.sleep(0.01)
+            with httpx.Client(
+                base_url=f"http://127.0.0.1:{sock.getsockname()[1]}", trust_env=False, timeout=15
+            ) as client:
+                headers = {}
+                for name, password in credentials.items():
+                    result = client.post(
+                        "/api/v1/auth/login", json={"username": name, "password": password}
+                    )
+                    assert result.status_code == 200
+                    headers[name] = {"Authorization": "Bearer " + result.json()["access_token"]}
+                yield client, headers, runtime
+        finally:
+            service.should_exit = True
+            thread.join(10)
+            runtime.dispose()

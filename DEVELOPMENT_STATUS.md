@@ -1,6 +1,6 @@
 # Sentinel development status
 
-Milestones 1–4 complete locally. The user moved account reads into M3 and designated transfers as M4. Loans remain outside the implementation. Baseline [report](Sentinal_Report.md) and approved revisions in [AGENTS.md](AGENTS.md) apply. [Runbook](README.md) · [Lesson 1](docs/lessons/Lesson1.md)
+Milestones 1-9 complete locally. User numbering supersedes the original roadmap. Historical entries describe their respective snapshots. Baseline [report](Sentinal_Report.md) and approved revisions in [AGENTS.md](AGENTS.md) apply. [Runbook](README.md) · [Lesson 1](docs/lessons/Lesson1.md)
 
 | Milestone | State | Exit evidence or remaining scope |
 |---|---|---|
@@ -8,10 +8,11 @@ Milestones 1–4 complete locally. The user moved account reads into M3 and desi
 | 2 PostgreSQL persistence | Complete locally | [Schema and ER diagram](docs/database.md), [Lesson 2](docs/lessons/Lesson2.md), revision 0001 and 43 passing PostgreSQL cases |
 | 3 Authentication, authorization and accounts | Complete locally | [Lesson 3](docs/lessons/Lesson3.md), five routes, 20 access cases and evidence below |
 | 4 Concurrency-safe transfer engine | Complete locally | [Lesson 4](docs/lessons/Lesson4.md), atomic posting, recovery and 80 contention rounds |
-| 5 Transfers (original plan) | Superseded by M4 | No separate M5 work started. Later rows retain original roadmap numbering |
-| 6 Loans and administration | Pending | Treasury, approvals, administrative audit and 11 routes |
-| 7 Security assurance | Pending | 44 policy cells, fault injection, concurrency, dependency assessment and release gates |
-| 8 Release | Pending | Fresh clone, performance, evidence and final lesson review |
+| 5 Loan management | Complete locally | [Lesson 5](docs/lessons/Lesson5.md), revision 0002, 11 routes |
+| 6 Security hardening | Complete locally | Threat review and targeted fixes |
+| 7 Verification | Complete locally | Matrix, sensitivity and reports |
+| 8 Evaluation | Complete locally | Measured workload |
+| 9 CI | Complete locally | Release gates |
 
 ## M1 scope and traceability
 
@@ -104,3 +105,25 @@ One loopback Uvicorn process, runtime pool 5 with zero overflow, Read Committed,
 80 qualifying rounds, 800 requests and zero observed invariant violations. A separate two-request same-key/different-terms race produced one 201 and one 409. Request counts are included in pytest cases. These are correctness observations under controlled contention, not throughput benchmarks or a general proof of deadlock freedom.
 
 TXN-01–05 and TXN-07–10 covered for transfers only, plus the transfer-specific AUTHZ, AUDIT, ERR and rollback checks. TXN-06 and loan-specific requirements remain pending. DOC-01/02 reviewed. No new dependency, migration, public debug route or distributed coordinator. Hosted CI not observed. Crash durability, concurrent administrative identity changes and live network partition behavior remain unverified. No outstanding local M4 blocker.
+
+## M5 Loan management
+
+TXN-01 through TXN-06, AUTHZ-01, AUDIT-01 and ERR-01 applied to the five additional routes. [Contract](README.md#synthetic-loans) and [reviewed lesson](docs/lessons/Lesson5.md). One shared posting protocol. Loan lock precedes ordered account locks. Revision 0002 guards initial state. Chronological queue with ID tie-break and exact-ID recovery replaces the original UUID-only ordering. No new dependencies or real lending.
+
+Local locked sync and compatibility passed, Ruff clean, formatting 57 files, mypy 33 files, Alembic head 0002, host pytest 64 passed. Full disposable PostgreSQL run with warnings as errors passed 119/119 in 56.48s. Checked 20 rounds each of ten competing requests (one new and nine replays) and approvals (one 200 and nine 409), alongside the 80 transfer rounds. Also verified distinct loans sharing scarce treasury, SQL transition rejection, eligibility, authorization, rollback at deferred audit, reconciliation and simulated lost acknowledgements. No timing benchmark inferred. No remote CI or actual network fault observed. No local M5 blocker.
+
+## M6 · [Reviewed lesson](docs/lessons/Lesson6.md)
+
+[Security review](docs/security.md) covers input ambiguity H1/H2 and residual risks. Four red tests before the change. Locked sync, pip check, Ruff, mypy and Alembic head passed. Host 68/68 and isolated PostgreSQL 119/119 in 53.58s. Runtime uv audit --locked --no-dev queried OSV after sandbox DNS failure and found no known issues across 26 packages. No ASVS certification or external application testing.
+
+## M7 · [Reviewed lesson](docs/lessons/Lesson7.md)
+
+[JUnit summary](docs/verification.md) and [JSON](docs/verification.json). 93 host + 163 integration passed, 0 failures, skips or errors. Contract inventory 11 routes, 44/44 authorization cells, 29 absent paths and 3/3 direct guard changes detected. Independent negative report checks rejected one missing matrix case and one skipped sensitivity check. Ruff and mypy clean. Counts are overlapping subsets. No service with weakened controls.
+
+## M8 · [Reviewed lesson](docs/lessons/Lesson8.md)
+
+[Benchmark](docs/benchmark.md) and [observations](docs/benchmark.json) cover NFR-02/06. 120/120 verified trials, 1200 calls, peak five runtime leases every round. 640 successes, 360 expected conflicts and 200 controlled rollback errors, no unexpected responses or observed transient SQLSTATEs. Pytest benchmark 1 passed in 35.78s. Ruff and mypy passed. Local tmpfs and loopback measurements only.
+
+## M9 · [Reviewed lesson](docs/lessons/Lesson9.md)
+
+[Workflow](.github/workflows/foundation.yml) and [release procedure](CONTRIBUTING.md) implement locked quality, PostgreSQL, security and sanitized report gates. Checked official release tags for checkout v7.0.1, setup-uv v10.4.2 and upload-artifact v7.0.2. GitHub API reported verified commits. Clean file export of the working candidate (not a remote clone), new virtual environment and credentials, existing uv download cache, separate Compose project. Locked install 43 packages, pip check, Ruff, mypy 35 files, head 0002, host pytest 93/93 (10.78s), Docker PostgreSQL 163/163 (65.77s), no skips, failures or errors. Runtime OSV audit returned no known issues in 26 packages. Aggregate JSON matched M7 byte-for-byte locally. The gate now checks reviewed multiplicity across 66 test functions. Raw reports stay private. No hosted Actions run, artifact upload, push or settings change observed or attempted.

@@ -119,7 +119,7 @@ The quota transaction must finish before hashing. The credential lookup also rel
 | Customer guard plus SQL ownership | Handles role-level and object-level decisions separately. | History first checks account visibility, then filters the journal again. A more complex join could reduce round trips. |
 | Database fixed windows | Atomic and shared without a new service. | Global counter contention, minute-boundary bursts and deliberate lockout remain possible. |
 | Success audit inside mutation | A missing required success record prevents a session state change from committing. | Login and logout depend on audit availability. Denial audit failures generate a safe alert while denial stands. |
-| Frozen account remains readable | Owners can inspect their records while movement eligibility is restricted. | Payment enforcement is future work. An inactive user cannot authenticate. |
+| Frozen account remains readable | Owners can inspect their records while movement eligibility is restricted. | Transfers and loan disbursements enforce this in M4 and M5. An inactive user cannot authenticate. |
 
 ## 6. Codebase Walkthrough
 

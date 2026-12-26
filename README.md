@@ -1,10 +1,36 @@
 # Sentinel
 
-Local security engineering lab. Milestone 4 adds atomic customer transfers. Read [status](DEVELOPMENT_STATUS.md), [Lesson 1](docs/lessons/Lesson1.md), [Lesson 2](docs/lessons/Lesson2.md), [Lesson 3](docs/lessons/Lesson3.md), [Lesson 4](docs/lessons/Lesson4.md) and [engineering rules](AGENTS.md).
+**A financial API security lab for studying authorization, retries and concurrent writes.**
+
+When ten clients try to spend the same balance, one successful response is only part of the evidence. Sentinel also checks the committed balance of every account, the direction and amount of both journal entries, the intent record and the attributable audit event.
+
+The project uses Python 3.12, FastAPI, SQLAlchemy 2, PostgreSQL 16, Alembic and pytest. It runs locally with synthetic identities and simulated USD. There is no real lending, settlement, repayment, scoring or public deployment.
+
+## Verified locally
+
+| Evidence | Observed result |
+|---|---|
+| [Regression suite](docs/verification.md) | 93 host and 163 PostgreSQL cases passed with zero failures, skips or errors |
+| [Authorization policy](tests/contract.py) | 11 registered method/path pairs, 44/44 identity cells, 29 excluded-path checks |
+| [Control sensitivity](tests/test_sensitivity.py) | 3/3 direct guard changes detected in isolated host tests |
+| [Benchmark](docs/benchmark.md) | 120 verified ten-client trials, 1,200 HTTP requests and zero reconciliation discrepancies |
+| [Review](docs/review.md) | Conditional pass for the scoped project. Hosted CI remains unobserved |
+
+The benchmark includes 360 expected business conflicts and 200 controlled rollback errors. Its requests are separate from the 256 regression cases. These are local observations with disposable PostgreSQL. No certification or production performance claim is made.
+
+## Explore the project
+
+- [Architecture, sequences and decisions](docs/architecture.md) and [database ER diagram](docs/database.md)
+- [API contract and examples](docs/api.md) and [security assessment](docs/security.md)
+- [Reproduce the release checks](CONTRIBUTING.md), [machine-readable results](docs/verification.json) and [workflow](.github/workflows/foundation.yml)
+- [Contributions, resume bullets and 20 interview questions](docs/portfolio.md)
+- [Milestone history and lessons](DEVELOPMENT_STATUS.md), [engineering standards](AGENTS.md) and [original proposal](Sentinal_Report.md)
+
+To run only the test suite, start with [the verification procedure](CONTRIBUTING.md#local-equivalent-of-the-required-checks). To explore the persistent demo, follow the steps below, including database initialization before login.
 
 ## Run the local lab
 
-Use Docker Desktop in Linux container mode with Compose v2 or newer and a Python interpreter for credential generation. Run from this directory. This workspace already has all four generated secret files. On a fresh clone run the first three commands once. Complete the persistence section before trying login.
+Use Docker Desktop in Linux container mode with Compose v2 or newer and a Python interpreter for credential generation. Run from this directory. On a fresh clone run the first three commands once. Complete the persistence section before trying login.
 
 ```powershell
 python scripts/init_env.py
@@ -18,9 +44,11 @@ docker compose ps
 
 Expect HTTP 200 and {"status":"ok"}. Compose waits for PostgreSQL startup. API process startup may take another moment. Use docker compose stop to stop the lab without dropping data. Use docker compose up -d --wait to restart.
 
-Generated files are plaintext. Limit it to your local account, keep it out of shared folders and avoid printing expanded Compose configuration. Container administrators can inspect environment values. Compose injects the runtime database password and two independent keys from .env.auth into the API. Only offline provisioning and the local smoke client use the synthetic passwords from .env.customers. The database bootstrap runs on an empty volume once. Changing .env alone does not rotate an existing database password. Preserve the original file and volume together. The signing and limiter keys must each be 64 lowercase hexadecimal characters. Do not print or commit these files.
+Generated files are plaintext. Restrict access to your local account, keep these files out of shared folders and avoid printing expanded Compose configuration. Container administrators can inspect environment values. Compose injects the runtime database password and two independent keys from .env.auth into the API. Only offline provisioning and the local smoke client use the synthetic passwords from .env.customers. The database bootstrap runs on an empty volume once. Changing .env alone does not rotate an existing database password. Preserve the original file and volume together. The signing and limiter keys must each be 64 lowercase hexadecimal characters. Do not print or commit these files.
 
 ## Development checks
+
+For the complete local release gate, including JUnit, OSV and artifact checks, follow [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Use uv 0.14.0 on PATH. For the project-local Windows installation in this workspace, first run the following in PowerShell.
 
@@ -42,7 +70,7 @@ uv run --locked pytest -q
 uv run --locked alembic heads
 ```
 
-Expect Alembic head 0001. Host pytest discovery excludes integration directories. Run the separate PostgreSQL suite below as well. The container runs from src via PYTHONPATH.
+Expect Alembic head 0002. Host pytest discovery excludes integration directories. Run the separate PostgreSQL suite below as well. The container runs from src via PYTHONPATH.
 
 ## Initialize persistence and run PostgreSQL tests
 
@@ -60,7 +88,7 @@ Stop on any failed command. Bootstrap creates missing roles without changing exi
 
 ## Live recovery check
 
-Only on this isolated lab, after a successful request, exercise a real outage.
+Optional on the isolated demo after a successful request. This deliberately interrupts database access.
 
 ```powershell
 docker compose stop db
@@ -75,7 +103,7 @@ Expect a sanitized 503, then 200. Match the response header to the JSON log. A s
 
 The application reads SENTINEL_DB_PASSWORD (required, 32–128 alphanumeric characters), SENTINEL_DB_HOST (db by default, or localhost or 127.0.0.1), SENTINEL_DB_PORT (5432), SENTINEL_POOL_SIZE (5, range 1–10), SENTINEL_DB_TIMEOUT_SECONDS (3, range 2–10) and SENTINEL_LOG_LEVEL (INFO, WARNING or ERROR). Compose also injects SENTINEL_JWT_KEY and SENTINEL_LIMITER_KEY. POSTGRES_PASSWORD belongs to database bootstrap and never enters the API.
 
-See [report §9](Sentinal_Report.md#9-rest-api-contracts) for the proposed final inventory. Current requests receive a server-generated X-Request-ID. Unknown routes return 404, unsupported methods 405, unavailable DB 503 and unexpected handler failures 500. No public schema, interactive docs, slash redirect or loan endpoints.
+See the [implemented API](docs/api.md) for the 11 routes. Responses carry a server-generated X-Request-ID. An unmatched path normally returns 404 and an unsupported method 405. Input checks can run before routing. The runtime disables interactive docs, public schema and slash redirects.
 
 ## Identity and account reads
 
@@ -89,7 +117,7 @@ Once migration and provisioning finish, use `uv run --locked python scripts/chec
 | GET /api/v1/accounts/{account_id} | Customer owner only. UUID, balance in cents, currency and active/frozen status. |
 | GET /api/v1/accounts/{account_id}/transactions | Same ownership check. Descending entries with limit 1–100 (default 25) and optional positive before_id. Use next_before_id until null. |
 
-Only use loopback and synthetic data. Send a single Authorization header with scheme Bearer on protected routes. Access lasts 900 seconds without refresh. Never put credentials or tokens in URLs, screenshots or command history. Missing or invalid authentication returns 401, wrong role 403, missing or unrelated account 404, invalid fields 422 and an exhausted quota 429 with Retry-After. Limit request bodies to 8192 bytes. Offline upgrades verify existing credentials without resetting them and remove login windows older than a day. No automatic credential rotation, rate-window scheduler or loan commands exist.
+Only use loopback and synthetic data. Send a single Authorization header with scheme Bearer on protected routes. Access lasts 900 seconds without refresh. Never put credentials or tokens in URLs, screenshots or command history. Missing or invalid authentication returns 401, wrong role 403, missing or unrelated account 404, invalid fields 422 and an exhausted quota 429 with Retry-After. Limit request bodies to 8192 bytes. Offline upgrades verify existing credentials without resetting them and remove login windows older than a day. No automatic credential rotation or rate-window scheduler exists.
 
 ## Customer transfers
 
@@ -111,3 +139,19 @@ This example targets the seeded Bob account. A successful request changes persis
 - On a timeout, lost response or 503 OUTCOME_UNKNOWN, retry with the same key and terms. A new key authorizes a separate payment. A reported 409 INTENT_CONFLICT means the key is already bound to different terms. A confirmed rollback leaves no reservation.
 
 See [Lesson 4](docs/lessons/Lesson4.md) for lock ordering, error recovery, test evidence and limitations.
+
+## Synthetic loans
+
+Apply migrations before starting the updated API. All five routes below require a live session. These commands change the local lab only. Use the disposable integration profile above for repeatable tests.
+
+| Method and path | Caller and contract |
+|---|---|
+| POST /api/v1/loans | Customer with active account. Same key and money rules as transfers, separate operation scope. Send only `{"amount":"25.00","currency":"USD"}`. Returns 201 with loan_id, amount_cents, currency and pending status. No funds move. |
+| GET /api/v1/loans/{loan_id} | Customer owner. Current status, amount and timestamps. Foreign and missing IDs both return 404. |
+| GET /api/v1/admin/loans | Administrator. Defaults to pending. Filter by status pending or approved. Use `?loan_id=<uuid>` alone to find either state and its nullable movement_id. Newest requested_at first, then descending UUID. |
+| POST /api/v1/admin/loans/{loan_id}/approve | Administrator. Empty body and no query parameters. Returns 200 with loan_id, approved status and movement_id. A repeat yields 409 LOAN_NOT_PENDING. Insufficient funds, ineligible accounts and balance overflow also yield 409. |
+| GET /api/v1/admin/audit | Administrator. Sanitized events by descending numeric ID. |
+
+Both administrator lists accept limit 1-100 (default 25). Pass next_before_id back as before_id until null. Queue cursors use loan UUIDs. Audit cursors use positive integers.
+
+Replay creation with the original key and terms after a lost response. A replay preserves the original pending receipt even after approval. A different amount on that key yields 409. After an uncertain approval, inspect the exact loan and its movement before deciding whether to retry the same loan ID. A pending read can race a still-running transaction. Never create another loan to recover an approval.

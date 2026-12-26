@@ -77,3 +77,27 @@ async def test_bounds_and_validation():
         assert (
             await client.post("/api/v1/auth/logout", json={"session_id": secret})
         ).status_code == 400
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "data",
+    [
+        b'{"amount":"1","amount":"2","currency":"USD"}',
+        b'{"amount":"1","amou\\u006et":"2","currency":"USD"}',
+        b'{"amount":NaN,"currency":"USD"}',
+        b'{"amount":Infinity,"currency":"USD"}',
+    ],
+)
+async def test_ambiguous_json(data):
+    app = create_app()
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
+    ):
+        response = await client.post(
+            "/api/v1/loans", content=data, headers={"Content-Type": "application/json"}
+        )
+        assert response.status_code == 400
+        assert response.json()["error"]["code"] == "MALFORMED_REQUEST"
+        assert "amount" not in response.text

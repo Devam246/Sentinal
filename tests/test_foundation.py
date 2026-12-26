@@ -8,6 +8,7 @@ from httpx import ASGITransport, AsyncClient
 
 from sentinel.config import load_settings
 from sentinel.main import create_app
+from tests.contract import POLICY
 
 
 @pytest.fixture
@@ -64,14 +65,8 @@ def test_secret_repr():
 @pytest.mark.anyio
 async def test_inventory_and_headers():
     app = create_app(probe=lambda: True)
-    expected = [
-        ("/health", "GET"),
-        ("/api/v1/auth/login", "POST"),
-        ("/api/v1/auth/logout", "POST"),
-        ("/api/v1/accounts/{account_id}", "GET"),
-        ("/api/v1/accounts/{account_id}/transactions", "GET"),
-        ("/api/v1/transfers", "POST"),
-    ]
+    expected = [(path, method) for method, path in POLICY]
+    assert len(expected) == 11
     assert [
         (r.path, m)
         for group in app.routes
@@ -102,7 +97,29 @@ async def test_inventory_and_headers():
         "/openapi.json",
         "/docs/oauth2-redirect",
         "/health/",
-        "/api/v1/loans",
+        "/api/v1/loans/123/repay",
+        "/graphql",
+        "/merchant/login",
+        "/api/v1/merchants/list",
+        "/api/v1/payments/send",
+        "/api/virtual-cards/list",
+        "/api/bill-categories",
+        "/api/billers/list",
+        "/api/bill-payments/send",
+        "/dashboard",
+        "/update_bio",
+        "/upload_profile_picture",
+        "/forgot-password",
+        "/reset-password",
+        "/api/v1/auth/reset-password",
+        "/debug",
+        "/.env",
+        "/metadata",
+        "/api/login",
+        "/api/check_balance",
+        "/api/transfer",
+        "/api/ai/chat",
+        "/api/v1/auth/register",
     ],
 )
 @pytest.mark.anyio

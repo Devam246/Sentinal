@@ -114,7 +114,7 @@ Scalability is bounded by threads and pooled connections. Reliability comes from
 - `compose.yaml` passes POSTGRES_PASSWORD only to db. Both services receive SENTINEL_DB_PASSWORD because PostgreSQL must provision the login and the API must use it. `docker/init.sql` obtains the value through psql and quotes it as a literal. It creates sentinel_runtime, revokes public database privileges on sentinel and grants CONNECT to the runtime role. The image processes this script when initializing an empty data directory.
 - `Dockerfile` builds a locked virtual environment, copies src, sets the import path, switches to UID 10001 and launches Uvicorn with a factory reference. `.dockerignore` keeps unrelated files out of the build context. The Compose API filesystem is read-only and Linux capabilities are dropped.
 - `alembic.ini` locates migrations. `migrations/env.py` accepts an explicitly supplied Connection, configures Alembic and runs migrations in its transaction context. Without that supplied object it refuses to run. `migrations/script.py.mako` is the Alembic revision template. M2 added revision 0001.
-- `.github/workflows/foundation.yml` defines read-only checkout, locked installation, lint, format, types, revision discovery and tests. A local pass does not establish that a hosted runner has succeeded.
+- `.github/workflows/foundation.yml` defines read-only checkout, locked installation, lint, format, types, revision discovery and tests. [Lesson 9](Lesson9.md) adds runtime advisory and sanitized evidence gates. A local pass does not establish that a hosted runner has succeeded.
 
 ### Application code
 

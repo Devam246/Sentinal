@@ -12,7 +12,7 @@ Alice starts with 10,000 cents and Bob with 5,000. A fixture describes Alice pay
 
 The solution needs several layers. A transaction controls which changes become visible together. Constraints specify which final states are legal. Database permissions limit which statements the application can issue. Reconciliation checks durable facts independently. In a real service, a software upgrade, operator mistake or interrupted request can invalidate an assumption that was true during development. Database rules continue to apply across application versions using the same database.
 
-At M2 the API exposed only readiness. [Lesson 3](Lesson3.md) adds authentication, authorization and read-only account endpoints. The monetary examples in this lesson come from SQL test fixtures. [Lesson 4](Lesson4.md) adds transfers. Loan approvals remain future work.
+At M2 the API exposed only readiness. [Lesson 3](Lesson3.md) adds authentication, authorization and read-only account endpoints. The monetary examples in this lesson come from SQL test fixtures. [Lesson 4](Lesson4.md) adds transfers. [Lesson 5](Lesson5.md) adds approval and revision 0002, which requires insertion in pending state. The 0001 walkthrough below describes the original migration.
 
 ## 3. Computer Science Fundamentals
 

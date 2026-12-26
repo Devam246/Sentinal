@@ -35,3 +35,8 @@ class Limited(Denial):
 def require_customer(principal: Principal) -> None:
     if principal.role != "customer":
         raise Forbidden(principal.user_id)
+
+
+def require_admin(principal: Principal) -> None:
+    if principal.role != "admin":
+        raise Forbidden(principal.user_id)

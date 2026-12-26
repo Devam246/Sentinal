@@ -9,13 +9,15 @@ from sqlalchemy import URL, Engine
 from starlette.exceptions import HTTPException
 
 from sentinel.api.errors import handle_denial, handle_http
+from sentinel.api.financial import handle_financial
 from sentinel.api.health import health_router
 from sentinel.api.identity import identity_router
+from sentinel.api.loans import loan_router
 from sentinel.api.middleware import InputBounds, correlate
-from sentinel.api.transfers import handle_transfer, transfer_router
-from sentinel.application.transfers import TransferError
+from sentinel.api.transfers import transfer_router
 from sentinel.config import load_settings
 from sentinel.domain.access import Denial
+from sentinel.domain.finance import FinancialError
 from sentinel.persistence.database import build_engine, check_database
 
 
@@ -61,7 +63,7 @@ def create_app(*, probe: Callable[[], bool] | None = None, engine: Engine | None
     app.add_middleware(InputBounds)
     app.middleware("http")(correlate)
     app.add_exception_handler(Denial, handle_denial)
-    app.add_exception_handler(TransferError, handle_transfer)
+    app.add_exception_handler(FinancialError, handle_financial)
     app.add_exception_handler(HTTPException, handle_http)
     app.add_exception_handler(RequestValidationError, handle_http)
     app.include_router(health_router(probe))
@@ -74,4 +76,5 @@ def create_app(*, probe: Callable[[], bool] | None = None, engine: Engine | None
         )
     )
     app.include_router(transfer_router(engine, signing_key))
+    app.include_router(loan_router(engine, signing_key))
     return app

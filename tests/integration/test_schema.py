@@ -13,7 +13,7 @@ def test_schema_and_seed(engines):
     owner, _, reader = engines
     with owner.connect() as conn:
         assert not compare_metadata(MigrationContext.configure(conn), metadata)
-        assert conn.scalar(text("select version_num from alembic_version")) == "0001"
+        assert conn.scalar(text("select version_num from alembic_version")) == "0002"
     with reader.connect() as conn:
         assert conn.execute(
             text("select username_normalized,role from users order by 1")

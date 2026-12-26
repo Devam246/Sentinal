@@ -1,4 +1,4 @@
-# Sentinel storage contract · PostgreSQL 16 · revision 0001
+# Sentinel storage contract · PostgreSQL 16 · revision 0002
 
 [Commands](../README.md#initialize-persistence-and-run-postgresql-tests) · [SQLAlchemy Core](../src/sentinel/persistence/models.py) · [Alembic DDL, grants and triggers](../migrations/versions/0001_schema.py) · [Lesson](lessons/Lesson2.md)
 
@@ -91,10 +91,10 @@ The diagram abbreviates columns and cannot express exactly two entries or exclus
 | users | Lowercase ASCII handle up to 64 characters, unique. Required customer/admin role, active flag, nonempty password field. Application roles are separate from PostgreSQL logins. |
 | sessions | User FK, issued_at < expires_at ≤ issued_at + 15 minutes, irreversible revocation at or after issuance. User and expiry index. M3 verifies active users and live database sessions. |
 | accounts | One owner at most per customer account and one account at most per owner. Treasury has no owner. Partial unique index permits at most one treasury. Active/frozen. USD opening and current balances between 0 and 1,000,000,000,000 cents inclusive. |
-| loans | 1–100,000,000 USD cents. Approval fields absent when pending, paired and time-ordered when approved. Approved rows terminal. Queue and owner indexes use requested_at plus UUID to break ties. |
+| loans | 1–100,000,000 USD cents. [Revision 0002](../migrations/versions/0002_pending.py) rejects insertion in any state except pending. Approval fields absent when pending, paired and time-ordered when approved. Approved rows terminal. Queue and owner indexes use requested_at plus UUID to break ties. |
 | movements | Two different accounts, same transaction limits as loans. Transfers follow source owner. Disbursement references a unique loan, its approver, exact borrower and amount, and a treasury source. Source and destination history indexes. |
 | journal_entries | Unique movement/account. Nonzero signed delta. Account and ID index supports descending keyset scans. Compound uniqueness already indexes the movement prefix. |
-| idempotency_records | Composite actor, operation and URL-safe 16–128 character key. Lowercase 64-hex digest. Reserve then complete inside one transaction. Completion requires 201 and a unique, actor-matched transfer or loan. Completed rows terminal. The transfer service now compares canonical hashes. |
+| idempotency_records | Composite actor, operation and URL-safe 16–128 character key. Lowercase 64-hex digest. Reserve then complete inside one transaction. Completion requires 201 and a unique, actor-matched transfer or loan. Completed rows terminal. Both transfer and loan request services compare canonical hashes. |
 | audit_events | Typed actions, outcomes, optional target pair, reason allowlist and required actor on success. Request, actor and timestamp indexes. Polymorphic target has no FK. No arbitrary payload column. |
 | login_windows | Global/client/identity plus digest and window start. Count cannot be negative. The offline upgrade removes windows older than a day. M3 enforces 5/20/100 per minute for identity/client/global scopes. |
 
@@ -103,6 +103,8 @@ The diagram abbreviates columns and cannot express exactly two entries or exclus
 Immediate checks reject malformed rows. Five PL/pgSQL functions implement deferred posting, balance, funding and intent checks plus immediate terminal-state protection. Journal membership and uniqueness prevent later third entries. A posted movement requires exactly two equal and opposite entries with the correct accounts. The balance check recomputes opening plus deltas on changed accounts and inserted entries. This costs O(account history) per affected check, potentially repeated within one transaction. Measure before scaling. The trigger design assumes runtime grants and immutable history. Owners can bypass those assumptions.
 
 Use unit_of_work(engine) once per attempt. Only successful context exit confirms commit. Never commit in a query helper. A late constraint failure invalidates the complete attempt. [M4 transfers](lessons/Lesson4.md) reserve the scoped intent, lock both account UUIDs in ascending order under explicit Read Committed, check eligibility and funds, update both balances and post movement, journal, intent and audit atomically. A successful transfer audit references its movement. Known transient aborts retry once. Unknown commit outcomes use a new read of the original intent. Any future account status writer must coordinate with this lock order. User eligibility is checked after account locking. There is no concurrent user-administration API.
+
+[M5 loans](lessons/Lesson5.md) use the same account ordering. Submission reserves a loan_request intent and locks the owned account for eligibility. Approval locks one loan before either account. Only a pending row may fund a movement. The conditional state change, journal, balances and loan-targeted audit share a commit. An uncertain approval returns 503 for lookup by loan ID. Revision 0002 adds a deferred insertion guard without changing tables, cardinalities, grants or existing rows. An owner downgrade removes only that guard.
 
 Independent reconciliation uses the verifier login and one read-only Repeatable Read snapshot. It checks balances including accounts with zero entries, ownership, treasury count, journal pairing, loan links and intent outcomes. Balance equations plus zero-sum journals imply conservation. It cannot establish whether a user actually authorized a command or independently reproduce its fingerprint.
 

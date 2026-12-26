@@ -1,0 +1,3 @@
+services:
+  integration:
+    command: ["-m","pytest","-q","-W","error","-p","no:cacheprovider","--tb=short","tests/integration/benchmark.py"]

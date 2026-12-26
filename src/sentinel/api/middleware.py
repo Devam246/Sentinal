@@ -40,6 +40,17 @@ async def correlate(
     return response
 
 
+def unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Duplicate JSON member")
+    return fields
+
+
+def reject_constant(value: str) -> None:
+    raise ValueError("Nonstandard JSON constant")
+
+
 class InputBounds:
     """Count actual ASGI bytes before JSON parsing, including chunked bodies."""
 
@@ -59,21 +70,41 @@ class InputBounds:
             body.extend(chunk)
         path = scope["path"]
         status = 0
-        if path in {"/api/v1/auth/login", "/api/v1/transfers"} and request.method == "POST":
+        if (
+            path in {"/api/v1/auth/login", "/api/v1/transfers", "/api/v1/loans"}
+            and request.method == "POST"
+        ):
             media = request.headers.getlist("content-type")
             if len(media) != 1 or media[0].split(";")[0].strip().lower() != "application/json":
                 status = 415
-        elif body and (path == "/api/v1/auth/logout" or path.startswith("/api/v1/accounts/")):
+            elif body:
+                # Reject ambiguity before the framework collapses object pairs to a mapping.
+                try:
+                    json.loads(
+                        body.decode("utf-8"),
+                        object_pairs_hook=unique_fields,
+                        parse_constant=reject_constant,
+                    )
+                except (ValueError, RecursionError):
+                    status = 400
+        elif body and (
+            path == "/api/v1/auth/logout"
+            or path.startswith(("/api/v1/accounts/", "/api/v1/admin/", "/api/v1/loans/"))
+        ):
             status = 400
-        if path == "/api/v1/transfers" or path.startswith(("/api/v1/auth/", "/api/v1/accounts/")):
-            allowed = {"limit", "before_id"} if path.endswith("/transactions") else set()
+        if path.startswith("/api/v1/"):
+            queue = path == "/api/v1/admin/loans"
+            allowed = set()
+            if queue:
+                allowed = {"limit", "before_id", "status", "loan_id"}
+            elif path == "/api/v1/admin/audit" or path.endswith("/transactions"):
+                allowed = {"limit", "before_id"}
             for key, value in request.query_params.multi_items():
+                numeric = key == "limit" or (key == "before_id" and not queue)
                 if (
                     key not in allowed
                     or len(request.query_params.getlist(key)) != 1
-                    or not value.isascii()
-                    or not value.isdigit()
-                    or len(value) > 19
+                    or (numeric and (not value.isascii() or not value.isdigit() or len(value) > 19))
                 ):
                     status = 422
                     break

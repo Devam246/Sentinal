@@ -1,89 +1,19 @@
 """Real loopback HTTP and separate PostgreSQL verification connections."""
 
-import socket
-import time
 from concurrent.futures import ThreadPoolExecutor
 from secrets import token_hex
-from threading import Thread
 from uuid import UUID
 
-import httpx
 import pytest
-import uvicorn
 from sqlalchemy import text
 
-from sentinel.main import create_app
-from sentinel.persistence.database import build_engine
 from sentinel.persistence.reconcile import reconcile
+
+from .financial_lab import race, reset
 
 A, B, T = UUID(int=11), UUID(int=12), UUID(int=13)
 URL = "/api/v1/transfers"
 MAX = 1_000_000_000_000
-
-
-@pytest.fixture(scope="module")
-def server(engines, credentials):
-    owner, base, _ = engines
-    with owner.begin() as conn:
-        assert conn.scalar(text("select current_database()")) == "sentinel_test"
-        conn.execute(text("delete from login_windows"))
-    runtime = build_engine(base.url, 3, 5)
-    with runtime.connect() as conn:
-        assert conn.scalar(text("SHOW transaction_isolation")) == "read committed"
-    with pytest.MonkeyPatch.context() as env, socket.socket() as sock:
-        env.setenv("SENTINEL_JWT_KEY", token_hex(32))
-        env.setenv("SENTINEL_LIMITER_KEY", token_hex(32))
-        sock.bind(("127.0.0.1", 0))
-        config = uvicorn.Config(
-            create_app(engine=runtime),
-            access_log=False,
-            log_level="error",
-            ws="none",
-            proxy_headers=False,
-        )
-        service = uvicorn.Server(config)
-        thread = Thread(target=service.run, kwargs={"sockets": [sock]}, daemon=True)
-        thread.start()
-        try:
-            deadline = time.monotonic() + 10
-            while not service.started:
-                assert time.monotonic() < deadline and thread.is_alive()
-                time.sleep(0.01)
-            with httpx.Client(
-                base_url=f"http://127.0.0.1:{sock.getsockname()[1]}", trust_env=False, timeout=15
-            ) as client:
-                headers = {}
-                for name, password in credentials.items():
-                    result = client.post(
-                        "/api/v1/auth/login", json={"username": name, "password": password}
-                    )
-                    assert result.status_code == 200
-                    headers[name] = {"Authorization": "Bearer " + result.json()["access_token"]}
-                yield client, headers, runtime
-        finally:
-            service.should_exit = True
-            thread.join(10)
-            runtime.dispose()
-
-
-def reset(owner, opening=5000):
-    with owner.begin() as c:
-        assert c.scalar(text("select current_database()")) == "sentinel_test"
-        c.execute(text("delete from audit_events where action='transfer'"))
-        c.execute(text("delete from idempotency_records"))
-        c.execute(text("delete from journal_entries"))
-        c.execute(text("delete from movements"))
-        c.execute(text("update users set active=true"))
-        c.execute(
-            text(
-                """update accounts set status='active',opening_cents=:n,balance_cents=:n where id=:b"""
-            ),
-            {"n": opening, "b": B},
-        )
-        c.execute(
-            text("update accounts set status='active',balance_cents=opening_cents where id<>:b"),
-            {"b": B},
-        )
 
 
 @pytest.fixture
@@ -361,29 +291,6 @@ def test_uncertain_commit(send, engines, server, monkeypatch, committed):
         check(engines)
     assert send(key=key).status_code == 201
     check(engines, 1000, 1)
-
-
-def race(pool, engines, send, commands):
-    # Force contention, then observe actual PostgreSQL waiters, not just client start times.
-    owner, observer, _ = engines
-    with (
-        owner.connect() as gate,
-        observer.connect().execution_options(isolation_level="AUTOCOMMIT") as monitor,
-    ):
-        gate.execute(text("select id from accounts where id=:id for update"), {"id": A})
-        futures = [pool.submit(send, **cmd) for cmd in commands]
-        end = time.monotonic() + 3
-        while True:
-            waiting = monitor.scalar(
-                text("""select count(*) from pg_stat_activity where
-                datname=current_database() and usename=current_user and state='active'
-                and wait_event_type='Lock'""")
-            )
-            if waiting >= 2:
-                break
-            assert time.monotonic() < end, "no verified overlap"
-            time.sleep(0.005)
-    return [f.result() for f in futures]
 
 
 def test_conflicting_race(send, engines):

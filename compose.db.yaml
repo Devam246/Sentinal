@@ -46,7 +46,7 @@ services:
     environment:
       SENTINEL_TEST_DB: pgtest
       POSTGRES_PASSWORD: ${TEST_ADMIN_PASSWORD:?}
-    command: ["-m","pytest","-q","-W","error","-p","no:cacheprovider","--tb=short","tests/integration"]
+    command: ["-m","pytest","-q","-W","error","-p","no:cacheprovider","--tb=short","--junitxml=/tmp/integration.xml","tests/integration"]
 networks:
   testnet:
     internal: true

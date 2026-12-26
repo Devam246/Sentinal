@@ -119,11 +119,11 @@ Hot accounts serialize competing work. Disjoint pairs can usually proceed indepe
 
 ### Request boundary and policy
 
-`src/sentinel/main.py` composes identity_router and transfer_router with the same engine and signing key and registers the transfer error mapper. In `api/identity.py`, principal_dependency returns a callable that checks a single bearer header and invokes the existing authentication service. Only a verified Principal reaches the transfer workflow. `api/middleware.py` enforces the actual 8 KiB receive limit and JSON media type, and rejects unexpected query inputs. `api/errors.py` builds safe envelopes with a fresh request ID.
+`src/sentinel/main.py` composes identity_router and transfer_router with the same engine and signing key and registers the shared financial error mapper. In `api/identity.py`, principal_dependency returns a callable that checks a single bearer header and invokes the existing authentication service. Only a verified Principal reaches the transfer workflow. `api/middleware.py` enforces the actual 8 KiB receive limit and JSON media type, and rejects unexpected query inputs. `api/errors.py` builds safe envelopes with a fresh request ID.
 
 In `src/sentinel/api/transfers.py`, TransferInput inherits strict extra-field rejection. The only fields are recipient_account_id, amount and the literal USD currency. Posted projects movement_id, amount_cents, currency and posted status. The nested transfer handler requires exactly one key in the approved 16–128 character alphabet. It parses a hyphenated UUID, checks its canonical shape with case normalization, converts the amount and calls execute. The replay response adds Idempotency-Replayed only when an existing result was resolved.
 
-handle_transfer maps TransferError codes to status and safe text. Missing or invalid keys produce 400. An ineligible recipient is concealed with 404. Business conflicts are 409. Invalid terms or self-payment yield 422. A 503 OUTCOME_UNKNOWN tells the client to reuse the same key. Role and session denials continue through the existing 403 and 401 handlers.
+In `api/financial.py`, intent_terms validates keys and amounts. handle_financial maps FinancialError codes to status and safe text. Missing or invalid keys produce 400. An ineligible recipient is concealed with 404. Business conflicts are 409. Invalid terms or self-payment yield 422. A 503 OUTCOME_UNKNOWN tells the client to reuse the same key. Role and session denials continue through the existing 403 and 401 handlers.
 
 ### Money and command values
 
@@ -134,16 +134,16 @@ whole, _, fraction = value.partition(".")
 cents = int(whole) * 100 + int(fraction.ljust(2, "0"))
 ```
 
-The service also verifies integer type and range for direct calls. In `src/sentinel/application/transfers.py`, the frozen Transfer holds actor, recipient, cents, key and request ID. Its fingerprint incorporates a version marker to define the comparison format. Altering that format in a future release would require compatibility with retained keys. Receipt is an immutable result with an internal replay flag.
+The service also verifies integer type and range for direct calls. In `src/sentinel/application/transfers.py`, execute captures the payment terms and builds a frozen Intent with actor, operation, key and fingerprint. M5 moved Intent, Receipt, posting and retry helpers to `src/sentinel/application/financial.py`. Its fingerprint incorporates a version marker to define the comparison format. Altering that format in a future release would require compatibility with retained keys. Receipt is an immutable result with an internal replay flag.
 
 ### Reservation and ordered acquisition
 
 reserve issues a PostgreSQL insert with an explicit conflict target and RETURNING. Only the scoped primary-key conflict is a replay candidate. A different constraint failure propagates. existing joins the completed intent to the original transfer, restricts it to the same actor and verifies the fingerprint. Mismatched terms raise INTENT_CONFLICT. A committed conflict without its required result signals an invariant failure.
 
-lock_pair resolves source using the trusted principal. The runtime cannot modify account ownership. After rejecting self-transfer, it retrieves both rows in a single ordered locking statement containing
+post resolves source using the trusted principal. The runtime cannot modify account ownership. After rejecting self-transfer, it retrieves both rows in a single ordered locking statement containing
 
 ```text
-.where(accounts.c.id.in_([source, cmd.recipient]))
+.where(accounts.c.id.in_([source, recipient]))
 .order_by(accounts.c.id)
 .with_for_update()
 ```
@@ -152,11 +152,11 @@ The result is indexed by ID because lock order is independent of debit direction
 
 ### Posting and commit
 
-post first calls reserve and returns immediately on a matching receipt. For a new command the debit includes this guarded update fragment.
+The transfer closure first calls reserve and returns immediately on a matching receipt. For a new command the debit includes this guarded update fragment.
 
 ```text
-.where(accounts.c.id == source, balance >= cmd.cents)
-.values(balance_cents=balance - cmd.cents)
+.where(accounts.c.id == source, balance >= cents)
+.values(balance_cents=balance - cents)
 .returning(accounts.c.id)
 ```
 
@@ -171,7 +171,7 @@ with unit_of_work(engine) as session:
 return result
 ```
 
-Context exit runs COMMIT and the deferred checks from `migrations/versions/0001_schema.py`. No helper commits prematurely. If a known transaction abort is reported, execute waits 10–50 ms with jitter and retries at most once. resolve_uncertain uses a fresh session to read a potentially completed intent after a lost acknowledgement. It does not send a second debit. If it cannot establish the result, the caller gets an uncertainty response.
+Context exit runs COMMIT and the deferred checks from `migrations/versions/0001_schema.py`. No helper commits prematurely. If a known transaction abort is reported, run waits 10–50 ms with jitter and retries at most once. resolve_uncertain uses a fresh session to read a potentially completed intent after a lost acknowledgement. It does not send a second debit. If it cannot establish the result, the caller gets an uncertainty response.
 
 ### Complete trace
 
@@ -212,7 +212,7 @@ Use the [host and Compose commands](../../README.md#initialize-persistence-and-r
 
 - `tests/test_money.py` has six valid and nineteen invalid inputs. Cases include one cent, the exact maximum, whitespace, Unicode digits, overprecision and very long input. Transport tests separately reject JSON numbers and booleans.
 - `tests/test_foundation.py` checks the six-route inventory. `tests/integration/conftest.py` provides real database logins and shared synthetic credentials. The permission tests use the runtime identity.
-- `tests/integration/test_transfers.py` starts one Uvicorn process context with a background server thread on an ephemeral loopback port. It signs in Alice, Bob and the administrator over HTTP. The runtime pool permits five connections and no overflow. Tests assert the actual database isolation level.
+- The server fixture in `tests/integration/conftest.py` starts one Uvicorn process context with a background server thread on an ephemeral loopback port. It signs in Alice, Bob and the administrator over HTTP. The runtime pool permits five connections and no overflow. Tests assert the actual database isolation level.
 - reset uses the fixture owner and guards the database name before resetting the disposable ledger. check uses the verifier to run independent reconciliation and assert exact balances, movement count, journal cardinality, result references and success audit attribution. `src/sentinel/persistence/reconcile.py` reads one read-only Repeatable Read snapshot. Additional fixture assertions run after requests have settled.
 - test_success_and_replay checks canonical equivalence, changed recipient or amount, independent keys and actor scoping. test_full_balance_replay_and_history verifies replay with no remaining funds and opposite signed owner histories. test_funds_rejection_does_not_consume_key shows a previously failed command can succeed after incoming funds.
 - test_rejected, test_eligibility and test_wire_contract verify invalid requests, wrong roles, frozen accounts, inactive recipients and ambiguous headers. The response must omit private recipient information. Persisted financial counts remain unchanged.
@@ -266,7 +266,7 @@ These 80 rounds account for 800 requests. A separate two-client conflicting-term
 
 ### Project-specific questions
 
-11. **Where does Sentinel determine the sender?** lock_pair resolves the verified principal's customer account. **Follow-up — What happens to a submitted source ID?** Strict input rejects it as an extra field.
+11. **Where does Sentinel determine the sender?** post resolves the verified principal's customer account. **Follow-up — What happens to a submitted source ID?** Strict input rejects it as an extra field.
 
 12. **Why reserve before checking today's balance?** A valid retry should receive yesterday's receipt even after the original debit emptied the account. **Follow-up — Can an unauthenticated caller replay?** The common session dependency still runs before execution.
 
